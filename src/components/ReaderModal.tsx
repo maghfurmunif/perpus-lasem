@@ -17,6 +17,7 @@ import { Book } from '../types';
 import { getCachedBookFile, useOnlineStatus } from '../lib/offline';
 
 interface ReaderModalProps {
+  owner: string;
   book: Book | null;
   onClose: () => void;
   onDownload: (book: Book) => void;
@@ -25,7 +26,7 @@ interface ReaderModalProps {
 }
 
 export const ReaderModal: React.FC<ReaderModalProps> = ({
-  book,
+  owner, book,
   onClose,
   onDownload,
   isDownloaded,
@@ -41,19 +42,24 @@ export const ReaderModal: React.FC<ReaderModalProps> = ({
 
   useEffect(() => {
     let active = true;
-    if (!book?.fileUrl || isOnline) {
+    setCachedFileUrl(null);
+    if (!book?.fileUrl || !isDownloaded) {
       setCachedFileUrl(null);
       return () => { active = false };
     }
-    void getCachedBookFile(book.id).then((url) => { if (active) setCachedFileUrl(url) });
-    return () => { active = false };
-  }, [book, isOnline]);
+    let current: string | null = null;
+    void getCachedBookFile(owner, book.id).then(url => {
+      if (!active && url) URL.revokeObjectURL(url);
+      else { current = url; setCachedFileUrl(url); }
+    }).catch(() => setCachedFileUrl(null));
+    return () => { active = false; if (current) URL.revokeObjectURL(current); };
+  }, [book, owner, isDownloaded]);
 
   // Early return SETELAH semua hooks (aturan React Hooks)
   if (!book) return null;
 
   if (book.fileUrl) {
-    const readerUrl = isOnline ? book.fileUrl : cachedFileUrl;
+    const readerUrl = cachedFileUrl ?? (isOnline ? book.fileUrl : null);
     return <div className="fixed inset-0 z-50 bg-white flex flex-col"><div className="p-4 flex gap-4"><button className="min-h-11 px-3" onClick={onClose}>Kembali</button><strong className="truncate">{book.title}</strong>{readerUrl && <a className="min-h-11 px-3" href={readerUrl} target="_blank" rel="noreferrer">Buka file</a>}</div>{readerUrl && book.format === 'PDF' ? <iframe title={book.title} src={readerUrl} className="flex-1 w-full" /> : <p className="p-6">{isOnline ? 'Buka file EPUB menggunakan aplikasi pembaca di perangkat Anda.' : 'File ini belum tersimpan untuk dibaca offline.'}</p>}</div>;
   }
   if (!book.sampleChapters?.length) return <div className="fixed inset-0 z-50 bg-white p-8"><button onClick={onClose}>Kembali</button><p>Konten digital buku ini belum tersedia.</p></div>;

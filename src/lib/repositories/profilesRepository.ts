@@ -3,9 +3,11 @@ import type { ProfileRow } from '../database.types'
 import { toDbError } from '../dbErrors'
 import { hasSupabase, supabase } from '../supabase'
 
-export async function fetchProfiles(): Promise<Profile[]> {
+export async function fetchProfiles(adminOnly = false): Promise<Profile[]> {
   if (!hasSupabase) return []
-  const { data, error } = await supabase.from('profiles').select('*').order('created_at', { ascending: false })
+  let query = supabase.from('profiles').select('*')
+  if (adminOnly) query = query.in('role',['admin','superadmin','pustakawan','kepala_desa'])
+  const { data, error } = await query.order('created_at', { ascending: false })
   if (error || !data) throw toDbError(error, 'Profil gagal dimuat.')
   return (data as unknown as ProfileRow[]).map((row) => ({
     id: row.id,

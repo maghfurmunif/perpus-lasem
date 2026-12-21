@@ -1,125 +1,48 @@
 import { useEffect, useState } from 'react'
 import type { Book } from '../types'
 
-const STORAGE_KEY = 'perpus-lasem-offline-books-v1'
-const FILE_CACHE_NAME = 'perpus-lasem-files-v1'
+interface Entry { owner: string; book: Book; file?: Blob; savedAt: number }
 
-interface StoredBook {
-  id: string
-  title: string
-  author: string
-  coverImage: string
-  format: string
-  fileSize: string
-  sampleChapters: { title: string; content: string }[]
-  savedAt: string
-}
-
-function readAll(): StoredBook[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return []
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter(isStoredBook)
-  } catch {
-    return []
-  }
-}
-
-function isStoredBook(value: unknown): value is StoredBook {
-  if (!value || typeof value !== 'object') return false
-  const book = value as Partial<StoredBook>
-  return typeof book.id === 'string' && typeof book.title === 'string' && typeof book.author === 'string'
-}
-
-function writeAll(items: StoredBook[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
-  } catch (e) {
-    console.warn('Gagal menyimpan rak offline (memori penuh?):', e)
-  }
-}
-
-export function getDownloadedBookIds(): string[] {
-  return readAll().map((b) => b.id)
-}
-
-export function saveDownloadedBook(book: Book) {
-  const items = readAll().filter((b) => b.id !== book.id)
-  items.unshift({
-    id: book.id,
-    title: book.title,
-    author: book.author,
-    coverImage: book.coverImage,
-    format: book.format,
-    fileSize: book.fileSize,
-    sampleChapters: book.sampleChapters ?? [],
-    savedAt: new Date().toISOString(),
+async function shelf<T>(owner: string, mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  if (!owner) throw new Error('Masuk terlebih dahulu.')
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('perpus-lasem-v2', 1)
+    request.onupgradeneeded = () => {
+      const store = request.result.createObjectStore('books', {keyPath: ['owner', 'book.id']})
+      store.createIndex('owner', 'owner')
+    }
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
   })
-  // Batasi 20 buku agar localStorage aman (~5MB)
-  writeAll(items.slice(0, 20))
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction('books', mode)
+      const request = action(tx.objectStore('books'))
+      tx.oncomplete = () => resolve(request.result)
+      tx.onabort = () => reject(tx.error ?? new Error('Penyimpanan perangkat gagal.'))
+    })
+  } finally { db.close() }
 }
 
-export function removeDownloadedBook(bookId: string) {
-  writeAll(readAll().filter((b) => b.id !== bookId))
+export async function listDownloads(owner: string): Promise<Entry[]> {
+  const items: Entry[] = await shelf(owner, 'readonly', store => store.index('owner').getAll(owner))
+  return items.sort((a,b) => b.savedAt - a.savedAt)
 }
 
-export function getOfflineBook(bookId: string): Book | null {
-  const found = readAll().find((b) => b.id === bookId)
-  if (!found) return null
-  return {
-    ...emptyBook(bookId),
-    title: found.title,
-    author: found.author,
-    coverImage: found.coverImage,
-    format: found.format as Book['format'],
-    fileSize: found.fileSize,
-    sampleChapters: found.sampleChapters,
-  } as Book
+export async function saveDownloadedBook(owner: string, book: Book, file?: Blob) {
+  if (book.fileUrl && !file?.size) throw new Error('File kosong.')
+  await shelf(owner, 'readwrite', store => store.put({owner, book, file, savedAt: Date.now()}))
 }
 
-export function isBookOffline(bookId: string): boolean {
-  return readAll().some((b) => b.id === bookId)
+export async function removeDownloadedBook(owner: string, id: string) {
+  await shelf(owner, 'readwrite', store => store.delete([owner,id]))
 }
 
-export async function cacheBookFile(bookId: string, response: Response): Promise<void> {
-  if (!('caches' in globalThis)) return
-  const cache = await caches.open(FILE_CACHE_NAME)
-  await cache.put(`/offline-books/${encodeURIComponent(bookId)}`, response.clone())
+export async function getCachedBookFile(owner: string, id: string) {
+  const entry: Entry | undefined = await shelf(owner, 'readonly', store => store.get([owner,id]))
+  return entry?.file ? URL.createObjectURL(entry.file) : null
 }
 
-export async function getCachedBookFile(bookId: string): Promise<string | null> {
-  if (!('caches' in globalThis)) return null
-  const cache = await caches.open(FILE_CACHE_NAME)
-  const response = await cache.match(`/offline-books/${encodeURIComponent(bookId)}`)
-  if (!response) return null
-  return URL.createObjectURL(await response.blob())
-}
-
-export async function removeCachedBookFile(bookId: string): Promise<void> {
-  if (!('caches' in globalThis)) return
-  const cache = await caches.open(FILE_CACHE_NAME)
-  await cache.delete(`/offline-books/${encodeURIComponent(bookId)}`)
-}
-
-function emptyBook(id: string): Partial<Book> {
-  return {
-    id,
-    category: 'Edukasi',
-    accessType: 'Akses Terbuka',
-    pages: 0,
-    rating: 0,
-    ratingCount: 0,
-    totalCopies: 0,
-    availableCopies: 0,
-    description: '',
-    year: 2026,
-    publisher: '-',
-    tags: [],
-    reviews: [],
-  }
-}
 export function useOnlineStatus(): boolean {
   const [online, setOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true

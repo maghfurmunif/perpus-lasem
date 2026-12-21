@@ -1,3 +1,4 @@
+import { collectCatalog } from '../catalogPages'
 import type { Book, BookReview } from '../../types'
 import { hasSupabase, supabase } from '../supabase'
 import type { BookRow, RatingSummaryRow } from '../database.types'
@@ -47,26 +48,22 @@ export async function fetchBooksPage(page = 0, pageSize = DEFAULT_PAGE_SIZE, pub
   if (!hasSupabase) throw new DbError('Koneksi Supabase belum dikonfigurasi.', 'configuration')
   const from = page * pageSize
   const to = from + pageSize - 1
-  let query = supabase.from('books').select('*', { count: 'exact' }).order('created_at', { ascending: false }).range(from, to)
+  let query = supabase.from('books').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id').range(from, to)
   if (publishedOnly) query = query.eq('is_published', true)
   const { data, error, count } = await query
   if (error || !data) throw toDbError(error, 'Gagal memuat buku.')
   const rows = data as unknown as BookRow[]
-  const ratings = await fetchRatingSummaries(rows.map((row) => row.id))
+  const ratings = new Map<string, RatingSummaryRow>()
+  for (let start = 0; start < rows.length; start += 100) {
+    const batch = await fetchRatingSummaries(rows.slice(start, start + 100).map(row => row.id))
+    batch.forEach((rating, id) => ratings.set(id, rating))
+  }
   return {
     data: rows.map((row) => mapBook(row, ratings.get(row.id))),
-    hasMore: count !== null && to + 1 < count,
+    hasMore: count !== null && from + rows.length < count,
     total: count ?? rows.length,
   }
 }
 
-export async function fetchBooks(): Promise<{ data: Book[]; live: boolean }> {
-  const result = await fetchBooksPage(0, 1000)
-  return { data: result.data, live: true }
-}
-
-export async function fetchPublishedBooks(): Promise<{ data: Book[]; live: boolean }> {
-  const result = await fetchBooksPage(0, 1000, true)
-  return { data: result.data, live: true }
-}
-
+export const fetchBooks = () => collectCatalog((page,size) => fetchBooksPage(page,size))
+export const fetchPublishedBooks = () => collectCatalog((page,size) => fetchBooksPage(page,size,true))

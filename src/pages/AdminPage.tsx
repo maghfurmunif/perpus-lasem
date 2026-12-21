@@ -1,3 +1,4 @@
+import { fetchProfiles as loadProfiles } from '../lib/repositories/profilesRepository';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext';
@@ -36,6 +37,7 @@ function AdminContent() {
  const [message, setMessage] = useState('');
  const [busy, setBusy] = useState(false);
  const [loading, setLoading] = useState(true);
+ const [limit,setLimit] = useState(24);
  const [catalogQuery, setCatalogQuery] = useState('');
  const bookForm = path === 'katalog-buku/upload-buku' || path.startsWith('katalog-buku/edit/');
  const announcementForm = path === 'unggah-artikel' || path === 'kelola-artikel' || path === 'kelola-pengumuman' || path.startsWith('unggah-artikel/edit/');
@@ -44,7 +46,7 @@ function AdminContent() {
    setLoading(true); setError('');
    try {
      if (path === 'pengaturan-admin') {
-       setAdmins((await db.fetchProfiles()).filter((admin) => ['admin','superadmin','pustakawan','kepala_desa'].includes(admin.role)));
+       setAdmins(await loadProfiles(true));
      } else {
        const result = await db.fetchBooks(); setBooks(result.data);
        if (bookId) { const found = result.data.find(b => b.id === bookId); if (!found) throw new Error('Buku tidak ditemukan.'); setBook(found); }
@@ -97,7 +99,7 @@ function AdminContent() {
    });
  };
  const field = (key: keyof Book, label: string, type = 'text', required = false) => <label>{label}<input required={required} type={type} min={type==='number'?0:undefined} value={String(book[key] ?? '')} onChange={e=>setBook({...book,[key]:type==='number'?Number(e.target.value):e.target.value})} /></label>;
- const exportCsv = () => {const url=URL.createObjectURL(new Blob([db.booksToCsv(books)],{type:'text/csv;charset=utf-8'})); const a=document.createElement('a');a.href=url;a.download='katalog-lasem.csv';a.click();URL.revokeObjectURL(url);};
+ const exportCsv = () => void run(async () => {const {data:catalog}=await db.fetchBooks();const url=URL.createObjectURL(new Blob([db.booksToCsv(catalog)],{type:'text/csv;charset=utf-8'})); const a=document.createElement('a');a.href=url;a.download='katalog-lasem.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setMessage(catalog.length+' buku diekspor.');});
  const titles: Record<string,string> = {'admin':'Ikhtisar Perpustakaan','pengaturan-admin':'Pengaturan Admin','katalog-buku':'Katalog Buku','katalog-buku/upload-buku':'Unggah Buku','unggah-artikel':'Unggah Artikel & Warta','katalog-buku/unggah-masal':'Unggah Masal','sirkulasi':'Sirkulasi Pinjam','usulan-buku':'Usulan Buku','laporan':'Laporan Perpustakaan'};
  const visibleBooks = useMemo(() => books.filter((b) => `${b.title} ${b.author} ${b.category}`.toLowerCase().includes(catalogQuery.toLowerCase())), [books, catalogQuery]);
  return <div className="admin-page space-y-6">
@@ -107,15 +109,25 @@ function AdminContent() {
    {loading ? <p>Memuat data…</p> : <>
    {path === 'pengaturan-admin' && <>
      <p>Akun admin baru dibuat melalui layanan server. Hanya superadmin yang dapat melakukan tindakan ini.</p>
-     <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run(async()=>{
-       const {data,error}=await supabase.functions.invoke('create-admin',{body:{email:f.get('email'),name:f.get('name'),password:f.get('password')}});
-       if(error || data?.error) throw new Error(data?.error || error?.message || 'Gagal membuat admin.');
+     <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const f=new FormData(form);void run(async()=>{
+       const email=String(f.get('email')).trim().toLowerCase();
+       const name=String(f.get('name')).trim();
+       if(!name) throw new Error('Masukkan nama lengkap.');
+       if(f.get('password')!==f.get('confirm')) throw new Error('Konfirmasi kata sandi berbeda.');
+       if(admins.some(a=>a.email?.toLowerCase()===email)) throw new Error('Email sudah terdaftar sebagai pengelola.');
+       const {data,error}=await supabase.functions.invoke('create-admin',{body:{email,name,password:f.get('password')}});
+       if(error || data?.error || !data?.id) {
+         const detail=error?.context instanceof Response ? await error.context.json().catch(()=>null) : null;
+         throw new Error(detail?.error || data?.error || 'Gagal membuat admin. Periksa sesi dan layanan create-admin.');
+       }
+       form.reset();
        await load();setMessage('Akun admin berhasil dibuat.');
      });}}>
-       <label>Nama lengkap<input name="name" required /></label>
+       <label>Nama lengkap<input name="name" maxLength={100} required /></label>
        <label>Email<input name="email" type="email" required /></label>
-       <label>Password awal<input name="password" type="password" minLength={12} required autoComplete="new-password" /></label>
-       <button disabled={busy}>Buat akun admin</button>
+       <label>Password awal<input name="password" type="password" minLength={12} maxLength={128} required autoComplete="new-password" /></label>
+       <label>Konfirmasi kata sandi<input name="confirm" type="password" minLength={12} maxLength={128} required autoComplete="new-password" /></label>
+       <button disabled={busy}>{busy?'Memproses…':'Buat akun admin'}</button>
      </form>
      <ul>{admins.map(a=><li key={a.id} className="p-3 border-b">{a.nama_lengkap} · {a.email} · {a.role} · {a.aktif?'Aktif':'Nonaktif'}</li>)}</ul>
    </>}
@@ -139,8 +151,9 @@ function AdminContent() {
      <label>Isi artikel<textarea required rows={8} value={announcement.summary} onChange={e=>setAnnouncement({...announcement,summary:e.target.value})} /></label>
      <button disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan perubahan'}</button>
    </form>}
- {path === 'katalog-buku' && <><div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 shadow-sm"><input value={catalogQuery} onChange={e=>setCatalogQuery(e.target.value)} placeholder="Cari judul, penulis, atau kategori..." className="min-w-[240px] flex-1 rounded-xl border px-4 py-3"/><Link className="rounded-xl bg-emerald-800 px-4 py-3 font-semibold text-white" to={base+'/katalog-buku/upload-buku'}>+ Tambah buku</Link><button className="rounded-xl border px-4 py-3" onClick={exportCsv}>Ekspor CSV</button></div>
-     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">{visibleBooks.map(b=><article key={b.id} className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200"><div className="relative aspect-[3/4] bg-[#F4EFEA]"><img src={b.coverImage || '/logo-lasem-mark.png'} onError={e=>{e.currentTarget.src='/logo-lasem-mark.png'}} alt={b.title} className="h-full w-full object-cover"/><span className={`absolute left-3 top-3 rounded-full px-3 py-1 text-xs font-bold ${b.isPublished?'bg-emerald-600 text-white':'bg-amber-400 text-slate-900'}`}>{b.isPublished?'Terbit':'Draft'}</span></div><div className="space-y-3 p-4"><span className="text-xs font-semibold text-emerald-700">{b.category} · {b.format}</span><h2 className="line-clamp-2 min-h-[3rem] font-bold text-slate-900">{b.title}</h2><p className="truncate text-sm text-slate-500">{b.author}</p><p className="text-xs text-slate-500">Tersedia {b.availableCopies}/{b.totalCopies} · {b.pages || 0} halaman</p><div className="flex gap-2"><Link className="flex-1 rounded-lg border px-3 py-2 text-center text-sm font-semibold" to={base+'/katalog-buku/edit/'+b.id}>Edit</Link><button className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${b.isPublished?'bg-amber-100 text-amber-900':'bg-emerald-700 text-white'}`} disabled={busy} onClick={()=>void run(async()=>{if(!profile?.id)throw new Error('Sesi admin tidak ditemukan.');await db.setBookPublished(b.id,!b.isPublished,profile.id);await load();setMessage(b.isPublished?'Buku disembunyikan.':'Buku diterbitkan.');})}>{b.isPublished?'Sembunyikan':'Terbitkan'}</button></div></div></article>)}</div>
+ {path === 'katalog-buku' && <><div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 shadow-sm"><input value={catalogQuery} onChange={e=>{setCatalogQuery(e.target.value);setLimit(24)}} placeholder="Cari judul, penulis, atau kategori..." className="min-w-[240px] flex-1 rounded-xl border px-4 py-3"/><Link className="rounded-xl bg-emerald-800 px-4 py-3 font-semibold text-white" to={base+'/katalog-buku/upload-buku'}>+ Tambah buku</Link><button className="rounded-xl border px-4 py-3" disabled={busy} onClick={exportCsv}>Ekspor CSV</button></div>
+     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">{visibleBooks.slice(0,limit).map(b=><article key={b.id} className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200"><div className="relative aspect-[3/4] bg-[#F4EFEA]"><img src={b.coverImage || '/logo-lasem-mark.png'} onError={e=>{e.currentTarget.src='/logo-lasem-mark.png'}} alt={b.title} className="h-full w-full object-cover"/><span className={`absolute left-3 top-3 rounded-full px-3 py-1 text-xs font-bold ${b.isPublished?'bg-emerald-600 text-white':'bg-amber-400 text-slate-900'}`}>{b.isPublished?'Terbit':'Draft'}</span></div><div className="space-y-3 p-4"><span className="text-xs font-semibold text-emerald-700">{b.category} · {b.format}</span><h2 className="line-clamp-2 min-h-[3rem] font-bold text-slate-900">{b.title}</h2><p className="truncate text-sm text-slate-500">{b.author}</p><p className="text-xs text-slate-500">Tersedia {b.availableCopies}/{b.totalCopies} · {b.pages || 0} halaman</p><div className="flex gap-2"><Link className="flex-1 rounded-lg border px-3 py-2 text-center text-sm font-semibold" to={base+'/katalog-buku/edit/'+b.id}>Edit</Link><button className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${b.isPublished?'bg-amber-100 text-amber-900':'bg-emerald-700 text-white'}`} disabled={busy} onClick={()=>void run(async()=>{if(!profile?.id)throw new Error('Sesi admin tidak ditemukan.');await db.setBookPublished(b.id,!b.isPublished,profile.id);await load();setMessage(b.isPublished?'Buku disembunyikan.':'Buku diterbitkan.');})}>{b.isPublished?'Sembunyikan':'Terbitkan'}</button></div></div></article>)}</div>
+     {visibleBooks.length > limit && <button onClick={()=>setLimit(n=>n+24)}>Tampilkan lagi ({limit} dari {visibleBooks.length})</button>}
      {!visibleBooks.length && <p>Katalog tidak menemukan buku.</p>}</>}
    {path === 'katalog-buku/unggah-masal' && <>
      <p>CSV maksimal 2 MB dan 1.000 buku. ISBN yang sama akan diperbarui; tanpa ISBN akan menambah buku baru.</p>

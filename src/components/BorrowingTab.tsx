@@ -31,7 +31,7 @@ export const BorrowingTab: React.FC<BorrowingTabProps> = ({
   onBrowseCollection,
   onWhatsAppReminder,
 }) => {
-  const activeLoans = borrowRecords.filter((r) => r.status === 'active' || r.status === 'extended');
+  const activeLoans = borrowRecords.filter((r) => r.status !== 'returned');
   const pastLoans = borrowRecords.filter((r) => r.status === 'returned');
 
   return (
@@ -113,7 +113,7 @@ export const BorrowingTab: React.FC<BorrowingTabProps> = ({
                       </span>
                       <span className="text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md flex items-center gap-1 border border-amber-200">
                         <Clock className="w-3 h-3" />
-                        Jatuh Tempo: {loan.dueDate}
+                        {loan.status === 'overdue' ? 'Terlambat sejak' : 'Jatuh Tempo'}: {loan.dueDate}
                       </span>
                     </div>
 

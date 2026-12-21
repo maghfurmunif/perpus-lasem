@@ -10,5 +10,9 @@ export function isPublishedAnnouncement(item: Pick<Announcement, 'published'>): 
 
 export function appendUniquePosts(current: ForumPost[], next: ForumPost[]): ForumPost[] {
   const seen = new Set(current.map((item) => item.id));
-  return [...current, ...next.filter((item) => !seen.has(item.id))];
+  return [...current, ...next.filter((item) => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  })];
 }

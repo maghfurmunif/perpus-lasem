@@ -88,7 +88,7 @@ function bookToRow(book: Partial<Book> & { title: string; author: string }): Par
     pages: book.pages,
     file_size: book.fileSize,
     description: book.description,
-    isbn: book.isbn ?? null,
+    isbn: book.isbn?.trim() || null,
     year: book.year,
     publisher: book.publisher,
     tags: book.tags,
@@ -156,13 +156,13 @@ export async function insertBook(book: Book): Promise<Book | null> {
 export async function bulkUpsertBooks(rows: Record<string, unknown>[]): Promise<{ ok: boolean; count: number; error?: string }> {
   if (!hasSupabase) return { ok: false, count: 0, error: 'Koneksi Supabase belum aktif.' }
   const payload = rows.map((r) => ({
-    title: String(r.title ?? '').trim(), author: String(r.author ?? 'Anonim').trim(),
-    category: String(r.category ?? 'Edukasi'), format: String(r.format ?? 'PDF'),
-    access_type: String(r.access_type ?? r.accessType ?? 'Akses Terbuka'),
+    id: r.id || null, title: String(r.title ?? '').trim(), author: String(r.author ?? 'Anonim').trim(),
+    category: String(r.category || 'Edukasi'), format: String(r.format || 'PDF'),
+    access_type: String(r.access_type || r.accessType || 'Akses Terbuka'),
     pages: Number(r.pages ?? 0), file_size: String(r.file_size ?? r.fileSize ?? '-'),
     description: String(r.description ?? ''), isbn: r.isbn ? String(r.isbn) : null,
     file_url: r.file_url ? String(r.file_url) : (r.fileUrl ? String(r.fileUrl) : null),
-    year: Number(r.year ?? new Date().getFullYear()), publisher: String(r.publisher ?? 'Perpustakaan Lasem Sidayu'),
+    year: Number(r.year || new Date().getFullYear()), publisher: String(r.publisher ?? 'Perpustakaan Lasem Sidayu'),
     cover_image: r.cover_image ? String(r.cover_image) : (r.coverImage ? String(r.coverImage) : null),
     tags: String(r.tags ?? '').split('|').map((v) => v.trim()).filter(Boolean),
     total_copies: Number(r.total_copies ?? r.totalCopies ?? 1), available_copies: Number(r.available_copies ?? r.availableCopies ?? 1),
@@ -175,9 +175,9 @@ export async function bulkUpsertBooks(rows: Record<string, unknown>[]): Promise<
 }
 
 export function booksToCsv(books: Book[]): string {
-  const headers = ['title','author','category','format','access_type','pages','file_size','description','isbn','year','publisher','cover_image','file_url','tags','total_copies','available_copies','is_featured','is_popular','is_new']
+  const headers = ['id','title','author','category','format','access_type','pages','file_size','description','isbn','year','publisher','cover_image','file_url','tags','total_copies','available_copies','is_featured','is_popular','is_new']
   const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
-  return [headers.join(','), ...books.map((b) => [b.title,b.author,b.category,b.format,b.accessType,b.pages,b.fileSize,b.description,b.isbn ?? '',b.year,b.publisher,b.coverImage,b.fileUrl ?? '',b.tags.join('|'),b.totalCopies,b.availableCopies,b.isFeatured ?? false,b.isPopular ?? false,b.isNew ?? true].map(esc).join(','))].join('\n')
+  return [headers.join(','), ...books.map((b) => [b.id,b.title,b.author,b.category,b.format,b.accessType,b.pages,b.fileSize,b.description,b.isbn ?? '',b.year,b.publisher,b.coverImage,b.fileUrl ?? '',b.tags.join('|'),b.totalCopies,b.availableCopies,b.isFeatured ?? false,b.isPopular ?? false,b.isNew ?? true].map(esc).join(','))].join('\n')
 }
 
 export async function updateBook(book: Book): Promise<Book | null> {
@@ -275,7 +275,7 @@ export async function fetchBorrowings(profileId: string): Promise<BorrowRecord[]
   const { data, error } = await supabase
     .from('borrowings')
     .select(
-      `id, borrow_date, due_date, returned_at, status, extended,
+      `id, book_id, borrow_date, due_date, returned_at, status, extended,
        books (title, author, cover_image, format),
        profiles (nama_lengkap)`
     )
@@ -297,7 +297,7 @@ export async function fetchBorrowings(profileId: string): Promise<BorrowRecord[]
     dueDate: fmtDate(r.due_date),
     format: r.books?.format ?? 'Buku Fisik',
     status: mapStatus(r.status, r.due_date, r.returned_at),
-    canExtend: !r.extended && !r.returned_at,
+    canExtend: !r.extended && mapStatus(r.status,r.due_date,r.returned_at) === 'active',
   }))
 }
 
@@ -310,7 +310,7 @@ export async function fetchAllBorrowings(): Promise<
   const { data, error } = await supabase
     .from('borrowings')
     .select(
-      `id, borrow_date, due_date, returned_at, status, extended,
+      `id, book_id, borrow_date, due_date, returned_at, status, extended,
        books (title, author, cover_image, format),
        profiles (nama_lengkap)`
     )
@@ -342,10 +342,9 @@ function mapStatus(
   returnedAt: string | null
 ): BorrowRecord['status'] {
   if (returnedAt || status === 'returned') return 'returned'
-  if (status === 'extended') return 'extended'
-  if (status === 'active') {
+  if (status === 'active' || status === 'extended') {
     const overdue = new Date(dueDate) < new Date(new Date().toDateString())
-    return overdue ? 'overdue' : 'active'
+    return overdue ? 'overdue' : status
   }
   return status as BorrowRecord['status']
 }

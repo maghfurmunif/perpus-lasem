@@ -14,8 +14,8 @@ Deno.serve(async request => {
  if(profile?.role!=='superadmin' || !profile.aktif) return reply({error:'Hanya superadmin aktif'},403);
  try {
    const {email,name,password}=await request.json();
-   if(typeof email!=='string'||!/^\S+@\S+\.\S+$/.test(email)||typeof name!=='string'||!name.trim()||typeof password!=='string'||password.length<12||password.length>128) return reply({error:'Nama, email, dan password minimal 12 karakter wajib diisi'},400);
-   const {data:created,error}=await admin.auth.admin.createUser({email:email.trim(),password,email_confirm:true,user_metadata:{nama_lengkap:name.trim()}});
+   if(typeof email!=='string'||!/^\S+@\S+\.\S+$/.test(email)||typeof name!=='string'||!name.trim()||name.trim().length>100||typeof password!=='string'||password.length<12||password.length>128) return reply({error:'Nama, email, dan password minimal 12 karakter wajib diisi'},400);
+   const {data:created,error}=await admin.auth.admin.createUser({email:email.trim().toLowerCase(),password,email_confirm:true,user_metadata:{nama_lengkap:name.trim()}});
    if(error || !created.user) return reply({error:error?.message || 'Gagal membuat akun'},400);
    const {data:updated,error:profileError}=await admin.from('profiles').update({role:'admin',aktif:true}).eq('id',created.user.id).select('id').single();
    if(profileError || !updated) {

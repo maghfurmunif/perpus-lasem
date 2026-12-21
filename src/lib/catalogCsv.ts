@@ -25,14 +25,23 @@ export function parseCatalogCsv(text: string): Record<string, string>[] {
     if (values.length !== headers.length) throw new Error(`Baris ${index + 2}: jumlah kolom tidak sesuai.`);
     const item = Object.fromEntries(headers.map((h, i) => [h, values[i].trim()]));
     if (!item.title || !item.author) throw new Error(`Baris ${index + 2}: judul dan penulis wajib diisi.`);
+    if (item.id) item.id = item.id.toLowerCase();
+    item.total_copies ||= '1';
+    item.available_copies ||= item.total_copies;
+    if (item.id && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(item.id)) throw new Error('ID buku tidak valid.');
     for (const field of ['pages','year','total_copies','available_copies']) {
-      if (item[field] && (!Number.isInteger(Number(item[field])) || Number(item[field]) < 0)) throw new Error(`Baris ${index+2}: ${field} tidak valid.`);
+      if (item[field] && (!/^\d+$/.test(item[field]) || Number(item[field]) > 2147483647 || Number(item[field]) < 0)) throw new Error(`Baris ${index+2}: ${field} tidak valid.`);
     }
     if (Number(item.available_copies || 1) > Number(item.total_copies || 1)) throw new Error(`Baris ${index+2}: stok tersedia melebihi total.`);
     if (item.category && !['Edukasi','Pertanian','UMKM','Budaya Desa','Fiksi & Populer'].includes(item.category)) throw new Error(`Baris ${index+2}: kategori tidak valid.`);
     if (item.format && !['PDF','EPUB','Buku Fisik'].includes(item.format)) throw new Error(`Baris ${index+2}: format tidak valid.`);
     if (item.access_type && !['Akses Terbuka','Lisensi Terbatas'].includes(item.access_type)) throw new Error(`Baris ${index+2}: akses tidak valid.`);
     if (item.isbn) { if (seen.has(item.isbn)) throw new Error(`ISBN ganda dalam file: ${item.isbn}`); seen.add(item.isbn); }
+    if (item.id) {
+      const key = 'id:' + item.id.toLowerCase();
+      if (seen.has(key)) throw new Error('ID buku ganda dalam file.');
+      seen.add(key);
+    }
     return item;
   });
 }
