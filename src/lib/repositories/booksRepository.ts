@@ -44,11 +44,12 @@ async function fetchRatingSummaries(bookIds: string[]): Promise<Map<string, Rati
   return new Map((data as RatingSummaryRow[]).map((row) => [row.book_id, row]))
 }
 
-export async function fetchBooksPage(page = 0, pageSize = DEFAULT_PAGE_SIZE, publishedOnly = false) {
+export async function fetchBooksPage(page = 0, pageSize = DEFAULT_PAGE_SIZE, publishedOnly = false, category?: string) {
   if (!hasSupabase) throw new DbError('Koneksi Supabase belum dikonfigurasi.', 'configuration')
   const from = page * pageSize
   const to = from + pageSize - 1
   let query = supabase.from('books').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id').range(from, to)
+  if (category && category !== 'Semua') query = query.eq('category',category)
   if (publishedOnly) query = query.eq('is_published', true)
   const { data, error, count } = await query
   if (error || !data) throw toDbError(error, 'Gagal memuat buku.')

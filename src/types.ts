@@ -1,9 +1,4 @@
-export type BookCategory = 
-  | 'Edukasi'
-  | 'Pertanian'
-  | 'UMKM'
-  | 'Budaya Desa'
-  | 'Fiksi & Populer';
+export type BookCategory = string;
 
 export type BookFormat = 'PDF' | 'EPUB' | 'Buku Fisik';
 

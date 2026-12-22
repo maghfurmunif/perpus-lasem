@@ -1,3 +1,4 @@
+import { useCategories } from '../lib/useCategories';
 import React, { useState } from 'react';
 import { X, BookPlus, Send, Check, Sparkles } from 'lucide-react';
 import { BookCategory } from '../types';
@@ -19,6 +20,7 @@ export const BookRequestModal: React.FC<BookRequestModalProps> = ({
   userPhone = '',
   onSubmitRequest,
 }) => {
+  const {names} = useCategories(isOpen);
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
   const [category, setCategory] = useState<BookCategory>('Pertanian');
@@ -117,11 +119,7 @@ export const BookRequestModal: React.FC<BookRequestModalProps> = ({
                   onChange={(e) => setCategory(e.target.value as BookCategory)}
                   className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl focus:ring-1 focus:ring-emerald-600 outline-none"
                 >
-                  <option value="Pertanian">Pertanian & Peternakan</option>
-                  <option value="UMKM">UMKM & Wirausaha</option>
-                  <option value="Edukasi">Edukasi & Sekolah</option>
-                  <option value="Budaya Desa">Budaya & Sejarah</option>
-                  <option value="Fiksi & Populer">Fiksi & Populer</option>
+                  {names.map(name => <option key={name}>{name}</option>)}
                 </select>
               </div>
 

@@ -1,3 +1,4 @@
+import { useCategories } from '../lib/useCategories';
 import React, { useState, useMemo } from 'react';
 import { 
   Search, 
@@ -43,6 +44,7 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
   downloadedBookIds,
   borrowedBookIds,
 }) => {
+  const {names} = useCategories();
   const coverFallback: Record<string, string> = {
     'Pertanian': 'https://images.unsplash.com/photo-1492496913980-501348b61469?w=900&auto=format&fit=crop&q=85',
     'UMKM': 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=900&auto=format&fit=crop&q=85',
@@ -149,7 +151,7 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
           >
             Semua Kategori
           </button>
-          {BOOK_CATEGORIES.map((cat) => (
+          {[...new Set([...names,...books.map(book=>book.category)])].map(id=>({id,label:BOOK_CATEGORIES.find(item=>item.id===id)?.label ?? id})).map((cat) => (
             <button
               key={cat.id}
               onClick={() => onCategoryChange(cat.id)}

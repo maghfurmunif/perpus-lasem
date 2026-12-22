@@ -6,6 +6,8 @@ import { supabase } from '../lib/supabase';
 import * as db from '../lib/db';
 import { uploadBookCover, uploadCloudinaryFile } from '../lib/cloudinary';
 import { parseCatalogCsv } from '../lib/catalogCsv';
+import { useCategories } from '../lib/useCategories';
+import { bookDetails } from '../lib/bookSave';
 import type { Book, Announcement, BorrowRecord, BookRequestItem, Profile } from '../types';
 
 const emptyBook = (): Book => ({
@@ -32,6 +34,7 @@ function AdminContent() {
  const [requests, setRequests] = useState<BookRequestItem[]>([]);
  const [admins, setAdmins] = useState<Profile[]>([]);
  const [book, setBook] = useState<Book>(emptyBook);
+ const [labels, setLabels] = useState('');
  const [rows, setRows] = useState<Record<string,string>[]>([]);
  const [error, setError] = useState('');
  const [message, setMessage] = useState('');
@@ -40,6 +43,9 @@ function AdminContent() {
  const [limit,setLimit] = useState(24);
  const [catalogQuery, setCatalogQuery] = useState('');
  const bookForm = path === 'katalog-buku/upload-buku' || path.startsWith('katalog-buku/edit/');
+ const {names:categories,addCategory,warning} = useCategories(bookForm || path === 'katalog-buku/unggah-masal');
+ const [draftCategory,setDraftCategory] = useState<string|null>(null);
+ const canAddCategory = profile?.role === 'admin' || profile?.role === 'superadmin';
  const announcementForm = path === 'unggah-artikel' || path === 'kelola-artikel' || path === 'kelola-pengumuman' || path.startsWith('unggah-artikel/edit/');
  const announcementContentType = path === 'kelola-pengumuman' ? 'pengumuman' : 'artikel';
  const load = async () => {
@@ -49,7 +55,7 @@ function AdminContent() {
        setAdmins(await loadProfiles(true));
      } else {
        const result = await db.fetchBooks(); setBooks(result.data);
-       if (bookId) { const found = result.data.find(b => b.id === bookId); if (!found) throw new Error('Buku tidak ditemukan.'); setBook(found); }
+       if (bookId) { const found = result.data.find(b => b.id === bookId); if (!found) throw new Error('Buku tidak ditemukan.'); setBook(found); setLabels(found.tags.join(', ')); }
        if (announcementForm) {
          const loadedArticles = (await db.fetchAnnouncements()).data;
          setArticles(loadedArticles);
@@ -74,13 +80,26 @@ function AdminContent() {
    try {await action();} catch(e) {setError((e as Error).message || 'Operasi gagal.');}
    finally {setBusy(false);}
  };
+ const saveCategory = () => {
+   if (busy || draftCategory === null) return;
+   void run(async () => {
+     const category = await addCategory(draftCategory);
+     setBook(current => ({...current,category}));
+     setDraftCategory(null);
+     setMessage('Kategori dipilih: ' + category + '. Lanjutkan menyimpan buku.');
+   });
+ };
  const saveBook = async (event: React.FormEvent) => {
    event.preventDefault();
    await run(async () => {
      if(book.availableCopies > book.totalCopies) throw new Error('Stok tersedia tidak boleh melebihi total.');
-     const saved = bookId ? await db.updateBook(book) : await db.insertBook(book);
-     if(!saved) throw new Error('Buku gagal disimpan. Periksa koneksi dan izin akun.');
-     setMessage('Buku berhasil disimpan ke katalog.'); if(!bookId) setBook(emptyBook());
+     if (draftCategory !== null) throw new Error('Simpan atau batalkan kategori baru terlebih dahulu.');
+     const payload = {...book, ...bookDetails(book.category, labels, categories)};
+     if (bookId && labels === book.tags.join(', ')) payload.tags = book.tags;
+     if (bookId) await db.updateBook(payload);
+     else await db.insertBook(payload);
+     setMessage('Buku berhasil disimpan ke katalog.');
+     if(!bookId) { setBook(emptyBook()); setLabels(''); }
    });
  };
  const saveAnnouncement = async (event: React.FormEvent) => {
@@ -133,7 +152,25 @@ function AdminContent() {
    </>}
    {bookForm && <form onSubmit={saveBook}>
      <div className="grid sm:grid-cols-2 gap-4">{field('title','Judul','text',true)}{field('author','Penulis','text',true)}
-     <label>Kategori buku<input value={book.category} onChange={e=>setBook({...book,category:e.target.value as Book['category']})} placeholder="Contoh: Pertanian, Sejarah Lasem" required /></label>
+     <div className="space-y-2"><label>Kategori utama<select disabled={busy || draftCategory !== null} required value={categories.includes(book.category) ? book.category : ''} onChange={e=>setBook({...book,category:e.target.value as Book['category']})}>
+       <option disabled value="">Pilih kategori</option>
+       {categories.map(category => <option key={category}>{category}</option>)}
+     </select></label>
+     {warning && <p className="text-sm text-amber-800">{warning}</p>}
+     {canAddCategory && (draftCategory === null ?
+       <button type="button" disabled={busy} onClick={()=>setDraftCategory('')}>+ Tambah kategori</button> :
+       <div className="space-y-2 rounded-xl bg-emerald-50 p-3">
+         <label>Nama kategori baru<input autoFocus maxLength={80} disabled={busy} value={draftCategory}
+           placeholder="Contoh: Literasi Anak & Budaya"
+           onChange={e=>setDraftCategory(e.target.value)}
+           onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();saveCategory();}}}/></label>
+         <div className="flex flex-wrap gap-2">
+           <button type="button" disabled={busy || !draftCategory.trim()} onClick={saveCategory}>Simpan kategori</button>
+           <button type="button" disabled={busy} onClick={()=>{setDraftCategory(null);setError('');}}>Batal</button>
+         </div>
+       </div>)}
+     </div>
+     <label>Tag (pisahkan dengan koma)<input value={labels} onChange={e=>setLabels(e.target.value)} placeholder="Literasi Anak & Budaya, Sejarah Lasem" /></label>
      <label>Format<select value={book.format} onChange={e=>setBook({...book,format:e.target.value as Book['format']})}>{['PDF','EPUB','Buku Fisik'].map(v=><option key={v}>{v}</option>)}</select></label>
      <label>Akses<select value={book.accessType} onChange={e=>setBook({...book,accessType:e.target.value as Book['accessType']})}><option>Akses Terbuka</option><option>Lisensi Terbatas</option></select></label>
      {field('isbn','ISBN')}{field('publisher','Penerbit')}{field('year','Tahun','number',true)}{field('pages','Halaman','number')}{field('totalCopies','Total salinan','number',true)}{field('availableCopies','Salinan tersedia','number',true)}
@@ -158,7 +195,7 @@ function AdminContent() {
    {path === 'katalog-buku/unggah-masal' && <>
      <p>CSV maksimal 2 MB dan 1.000 buku. ISBN yang sama akan diperbarui; tanpa ISBN akan menambah buku baru.</p>
      <div className="flex gap-4"><a href="/template-import-buku.csv" download>Unduh template & contoh</a><button onClick={exportCsv}>Ekspor katalog</button></div>
-     <label>Pilih CSV<input type="file" accept=".csv,text/csv" disabled={busy} onChange={e=>{const f=e.target.files?.[0];setRows([]);if(f)void run(async()=>{if(f.size>2*1024*1024)throw new Error('File maksimal 2 MB.');setRows(parseCatalogCsv(await f.text()));});}} /></label>
+     <label>Pilih CSV<input type="file" accept=".csv,text/csv" disabled={busy} onChange={e=>{const f=e.target.files?.[0];setRows([]);if(f)void run(async()=>{if(f.size>2*1024*1024)throw new Error('File maksimal 2 MB.');setRows(parseCatalogCsv(await f.text(),categories));});}} /></label>
      {!!rows.length && <><p>{rows.length} baris valid. Periksa pratinjau sebelum menyimpan.</p><div className="overflow-auto max-h-80"><table><thead><tr><th>Judul</th><th>Penulis</th><th>ISBN</th></tr></thead><tbody>{rows.map((r,i)=><tr key={i}><td>{r.title}</td><td>{r.author}</td><td>{r.isbn || 'Buku baru'}</td></tr>)}</tbody></table></div>
      <button disabled={busy} onClick={()=>void run(async()=>{const r=await db.bulkUpsertBooks(rows);if(!r.ok)throw new Error(r.error);setRows([]);await load();setMessage(r.count+' buku berhasil diimpor.');})}>{busy?'Mengimpor…':'Simpan '+rows.length+' buku'}</button></>}
    </>}

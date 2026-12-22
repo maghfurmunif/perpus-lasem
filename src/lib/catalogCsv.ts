@@ -1,5 +1,6 @@
+import { categories } from './bookSave'
 // RFC 4180 parser: quoted commas, escaped quotes and multiline fields.
-export function parseCatalogCsv(text: string): Record<string, string>[] {
+export function parseCatalogCsv(text: string, options: readonly string[] = categories): Record<string, string>[] {
   const rows: string[][] = []; let row: string[] = [], cell = '', quoted = false;
   text = text.replace(/^\uFEFF/, '');
   for (let i = 0; i < text.length; i++) {
@@ -33,7 +34,11 @@ export function parseCatalogCsv(text: string): Record<string, string>[] {
       if (item[field] && (!/^\d+$/.test(item[field]) || Number(item[field]) > 2147483647 || Number(item[field]) < 0)) throw new Error(`Baris ${index+2}: ${field} tidak valid.`);
     }
     if (Number(item.available_copies || 1) > Number(item.total_copies || 1)) throw new Error(`Baris ${index+2}: stok tersedia melebihi total.`);
-    if (item.category && !['Edukasi','Pertanian','UMKM','Budaya Desa','Fiksi & Populer'].includes(item.category)) throw new Error(`Baris ${index+2}: kategori tidak valid.`);
+    if (item.category) {
+      const match = options.find(name => name.toLowerCase() === item.category.toLowerCase());
+      if (!match) throw new Error('Baris ' + (index+2) + ': tambahkan kategori ' + item.category + ' di menu Unggah Buku terlebih dahulu.');
+      item.category = match;
+    }
     if (item.format && !['PDF','EPUB','Buku Fisik'].includes(item.format)) throw new Error(`Baris ${index+2}: format tidak valid.`);
     if (item.access_type && !['Akses Terbuka','Lisensi Terbatas'].includes(item.access_type)) throw new Error(`Baris ${index+2}: akses tidak valid.`);
     if (item.isbn) { if (seen.has(item.isbn)) throw new Error(`ISBN ganda dalam file: ${item.isbn}`); seen.add(item.isbn); }

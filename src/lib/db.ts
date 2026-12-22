@@ -15,6 +15,7 @@ import type {
 import { fetchBooks as fetchBooksRepository, fetchBooksPage, fetchPublishedBooks as fetchPublishedBooksRepository } from './repositories/booksRepository'
 import { fetchProfiles as fetchProfilesRepository } from './repositories/profilesRepository'
 import { DbError, toDbError } from './dbErrors'
+import { bookSaveError } from './bookSave'
 
 // ------------------------------------------------------------
 // Mapping DB row <-> UI type
@@ -97,7 +98,6 @@ function bookToRow(book: Partial<Book> & { title: string; author: string }): Par
     is_popular: book.isPopular,
     is_new: book.isNew,
     is_published: book.isPublished,
-    published_at: book.publishedAt ?? null,
     total_copies: book.totalCopies,
     available_copies: book.availableCopies,
   }
@@ -114,8 +114,8 @@ export async function fetchPublishedBooks(): Promise<{ data: Book[]; live: boole
   return fetchPublishedBooksRepository()
 }
 
-export async function fetchBooksPaginated(page = 0, pageSize = 24, publishedOnly = false) {
-  return fetchBooksPage(page, pageSize, publishedOnly)
+export async function fetchBooksPaginated(page = 0, pageSize = 24, publishedOnly = false, category?: string) {
+  return fetchBooksPage(page, pageSize, publishedOnly, category)
 }
 
 export async function getReadingProgress(userId: string, bookId: string) {
@@ -143,13 +143,10 @@ export async function setBookPublished(bookId: string, published: boolean, userI
   if (error) throw new Error(error.message)
 }
 
-export async function insertBook(book: Book): Promise<Book | null> {
+export async function insertBook(book: Book): Promise<Book> {
   const row = bookToRow(book)
   const { data, error } = await supabase.from('books').insert(row).select('*').single()
-  if (error) {
-    console.error('insertBook:', error.message)
-    return null
-  }
+  if (error) throw bookSaveError(error)
   return rowToBook(data as BookRow)
 }
 
@@ -180,17 +177,14 @@ export function booksToCsv(books: Book[]): string {
   return [headers.join(','), ...books.map((b) => [b.id,b.title,b.author,b.category,b.format,b.accessType,b.pages,b.fileSize,b.description,b.isbn ?? '',b.year,b.publisher,b.coverImage,b.fileUrl ?? '',b.tags.join('|'),b.totalCopies,b.availableCopies,b.isFeatured ?? false,b.isPopular ?? false,b.isNew ?? true].map(esc).join(','))].join('\n')
 }
 
-export async function updateBook(book: Book): Promise<Book | null> {
+export async function updateBook(book: Book): Promise<Book> {
   const { data, error } = await supabase
     .from('books')
     .update(bookToRow(book))
     .eq('id', book.id)
     .select('*')
     .single()
-  if (error) {
-    console.error('updateBook:', error.message)
-    return null
-  }
+  if (error) throw bookSaveError(error)
   return rowToBook(data as BookRow)
 }
 
