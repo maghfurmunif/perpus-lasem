@@ -151,7 +151,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                   {book.medium!=='digital'?<strong>{book.availableCopies} dari {book.totalCopies} eksemplar tersedia</strong>:<strong>Bebas baca untuk anggota</strong>}
                 </div>
                 <span className="px-2 py-0.5 bg-emerald-200 text-emerald-900 font-bold rounded-md text-[10px]">
-                  Bisa Dipinjam
+                  {book.medium === 'digital' ? 'Tanpa peminjaman' : book.availableCopies > 0 ? 'Bisa dipinjam' : 'Stok fisik habis'}
                 </span>
               </div>
             </div>
