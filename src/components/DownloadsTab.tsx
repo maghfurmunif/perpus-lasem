@@ -31,7 +31,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({
 
   // Calculate approximate total size
   const totalMB = completedDownloads.reduce((acc, curr) => {
-    const num = parseFloat(curr.fileSize) || 1.5;
+    const num = parseFloat(curr.fileSize) || 0;
     return acc + num;
   }, 0);
 
@@ -62,7 +62,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({
               Penggunaan Memori HP Warga
             </h3>
             <p className="text-xs text-stone-500">
-              Total <strong>{totalMB.toFixed(1)} MB</strong> terpakai untuk {completedDownloads.length} judul buku
+              Ukuran file <strong>{totalMB.toFixed(1)} MB</strong> terpakai untuk {completedDownloads.length} judul buku
             </p>
           </div>
         </div>
@@ -107,7 +107,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({
                     <span className="font-bold text-stone-900 text-sm">{item.title}</span>
                     <span className="text-stone-500 block text-[11px]">{item.author} • Format {item.format}</span>
                     <span className="text-amber-800 font-semibold text-[11px] mt-0.5 block">
-                      Mengunduh: {item.progress}% • Kecepatan: ~160 KB/detik (Ramah sinyal 3G)
+                      Mengunduh: {item.progress}%
                     </span>
                   </div>
                 </div>

@@ -8,7 +8,7 @@ const DEFAULT_PAGE_SIZE = 24
 
 function mapBook(row: BookRow, rating: RatingSummaryRow | undefined): Book {
   return {
-    id: row.id,
+    id: row.id, medium: row.medium ?? (row.format==='Buku Fisik'?'physical':'digital'), updatedAt:row.updated_at, deletedAt:row.deleted_at,
     title: row.title,
     author: row.author,
     category: row.category as Book['category'],
@@ -44,11 +44,14 @@ async function fetchRatingSummaries(bookIds: string[]): Promise<Map<string, Rati
   return new Map((data as RatingSummaryRow[]).map((row) => [row.book_id, row]))
 }
 
-export async function fetchBooksPage(page = 0, pageSize = DEFAULT_PAGE_SIZE, publishedOnly = false, category?: string) {
+export async function fetchBooksPage(page = 0, pageSize = DEFAULT_PAGE_SIZE, publishedOnly = false, category?: string, term = '', id?: string) {
   if (!hasSupabase) throw new DbError('Koneksi Supabase belum dikonfigurasi.', 'configuration')
   const from = page * pageSize
   const to = from + pageSize - 1
-  let query = supabase.from('books').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id').range(from, to)
+  let query = supabase.from(publishedOnly?'catalog_public':'books').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id').range(from, to)
+  if (id) query=query.eq('id',id)
+  if (!publishedOnly) query=query.is('deleted_at',null)
+  if (publishedOnly && term.trim()) query=query.ilike('search_text','%'+term.trim().replace(/[%_]/g,' ')+'%')
   if (category && category !== 'Semua') query = query.eq('category',category)
   if (publishedOnly) query = query.eq('is_published', true)
   const { data, error, count } = await query
@@ -56,7 +59,7 @@ export async function fetchBooksPage(page = 0, pageSize = DEFAULT_PAGE_SIZE, pub
   const rows = data as unknown as BookRow[]
   const ratings = new Map<string, RatingSummaryRow>()
   for (let start = 0; start < rows.length; start += 100) {
-    const batch = await fetchRatingSummaries(rows.slice(start, start + 100).map(row => row.id))
+    const batch = await fetchRatingSummaries(rows.slice(start, start + 100).map(row => row.id)).catch(()=>new Map<string,RatingSummaryRow>())
     batch.forEach((rating, id) => ratings.set(id, rating))
   }
   return {

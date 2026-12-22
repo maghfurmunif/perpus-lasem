@@ -54,7 +54,7 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
   };
   const [searchQuery, setSearchQuery] = useState('');
   const [formatFilter, setFormatFilter] = useState<'Semua' | BookFormat>('Semua');
-  const [accessFilter, setAccessFilter] = useState<'Semua' | AccessType>('Semua');
+  const [accessFilter, setAccessFilter] = useState<'Semua' | Book['medium']>('Semua');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [sortBy, setSortBy] = useState<'rating' | 'newest' | 'title'>('rating');
 
@@ -66,15 +66,15 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
           return false;
         }
         // Format filter
-        if (formatFilter !== 'Semua' && book.format !== formatFilter) {
+        if (formatFilter !== 'Semua' && book.format !== formatFilter && !(formatFilter==='Buku Fisik' && book.medium==='both')) {
           return false;
         }
         // Access filter
-        if (accessFilter !== 'Semua' && book.accessType !== accessFilter) {
+        if (accessFilter !== 'Semua' && book.medium !== accessFilter) {
           return false;
         }
         // Availability
-        if (onlyAvailable && book.availableCopies <= 0) {
+        if (onlyAvailable && book.medium!=='digital' && book.availableCopies <= 0) {
           return false;
         }
         // Search query
@@ -187,15 +187,15 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
 
             {/* Access Filter */}
             <div className="flex items-center gap-1 bg-white border border-stone-200 rounded-xl px-2.5 py-1.5">
-              <span className="text-stone-400">Akses:</span>
+              <span className="text-stone-400">Jenis:</span>
               <select
                 value={accessFilter}
                 onChange={(e) => setAccessFilter(e.target.value as any)}
                 className="bg-transparent font-semibold text-stone-800 outline-none cursor-pointer"
               >
-                <option value="Semua">Semua Akses</option>
-                <option value="Akses Terbuka">Akses Terbuka (Gratis Bebas)</option>
-                <option value="Lisensi Terbatas">Lisensi Perpustakaan</option>
+                <option value="Semua">Semua jenis</option>
+                <option value="digital">Digital saja</option>
+                <option value="physical">Fisik saja</option><option value="both">Fisik dan digital</option>
               </select>
             </div>
 
@@ -292,7 +292,7 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
                         : 'bg-amber-600 text-white'
                     }`}>
                       {book.accessType === 'Akses Terbuka' ? <ShieldCheck className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-                      {book.accessType}
+                      {book.medium==='both'?'Fisik dan digital':book.medium==='physical'?'Fisik':'Digital'}
                     </span>
                   </div>
 
@@ -331,7 +331,7 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
                   {/* Availability Indicator */}
                   <div className="pt-2 border-t border-stone-100 flex items-center justify-between text-[11px]">
                     <span className="text-stone-500">
-                      Tersedia: <strong>{book.availableCopies}</strong> eks.
+                      {book.medium==='digital'?'Digital':book.availableCopies+' eks. fisik'}
                     </span>
                     <span className="text-stone-400">
                       {book.pages} halaman
@@ -339,7 +339,7 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
                   </div>
 
                   {/* Action Buttons */}
-                  <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div hidden={book.medium==="physical"} className="grid grid-cols-2 gap-2 pt-1">
                     <button
                       onClick={() => onReadBook(book)}
                       className="w-full py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 active:scale-95 shadow-xs"
@@ -364,7 +364,7 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
 
                   {/* Pinjam Button */}
                   <button
-                    onClick={() => onBorrowBook(book)}
+                    hidden={book.medium==="digital"} onClick={() => onBorrowBook(book)}
                     className={`w-full py-1.5 rounded-lg text-xs font-semibold border transition flex items-center justify-center gap-1 ${
                       isBorrowed
                         ? 'bg-amber-50 text-amber-900 border-amber-300'
@@ -372,7 +372,7 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
                     }`}
                   >
                     <Bookmark className="w-3 h-3 text-amber-600" />
-                    <span>{isBorrowed ? 'Buku Sedang Dipinjam' : 'Ajukan Pinjaman Fisik / Digital'}</span>
+                    <span>{isBorrowed ? 'Buku Sedang Dipinjam' : 'Reservasi fisik'}</span>
                   </button>
 
                 </div>

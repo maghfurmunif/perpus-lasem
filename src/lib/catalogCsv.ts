@@ -39,6 +39,9 @@ export function parseCatalogCsv(text: string, options: readonly string[] = categ
       if (!match) throw new Error('Baris ' + (index+2) + ': tambahkan kategori ' + item.category + ' di menu Unggah Buku terlebih dahulu.');
       item.category = match;
     }
+    if (item.medium && !['physical','digital','both'].includes(item.medium)) throw new Error('Jenis koleksi tidak valid.');
+    if (item.medium==='physical') item.format='Buku Fisik';
+    if (item.medium && item.medium!=='physical' && item.format==='Buku Fisik') throw new Error('Format digital wajib PDF atau EPUB.');
     if (item.format && !['PDF','EPUB','Buku Fisik'].includes(item.format)) throw new Error(`Baris ${index+2}: format tidak valid.`);
     if (item.access_type && !['Akses Terbuka','Lisensi Terbatas'].includes(item.access_type)) throw new Error(`Baris ${index+2}: akses tidak valid.`);
     if (item.isbn) { if (seen.has(item.isbn)) throw new Error(`ISBN ganda dalam file: ${item.isbn}`); seen.add(item.isbn); }

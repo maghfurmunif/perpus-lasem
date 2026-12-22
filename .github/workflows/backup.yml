@@ -1,0 +1,30 @@
+name: Backup Terang Literasi
+on:
+  schedule:
+    - cron: '23 18 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lasem-drive-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Persiapan
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y age rclone
+          docker pull postgres:18
+      - name: Backup database dan verifikasi unggahan
+        env:
+          DATABASE_URL: ${{ secrets.LASEM_DATABASE_URL }}
+          AGE_RECIPIENT: ${{ secrets.LASEM_AGE_RECIPIENT }}
+          RCLONE_CONFIG_DATA: ${{ secrets.LASEM_RCLONE_CONFIG }}
+        run: bash scripts/backup-drive.sh

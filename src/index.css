@@ -28,3 +28,36 @@ html.dark .app-shell input::placeholder, html.dark .app-shell textarea::placehol
 .admin-page button:disabled { opacity: .5; cursor: wait; }
 .admin-page td, .admin-page th { padding: 12px; text-align: left; border-bottom: 1px solid #E5E7EB; }
 @media print { aside, nav, button { display: none !important; } main { margin: 0 !important; } }
+
+[hidden]{display:none!important}
+body{background:#f6f8f4;color:#19372e}
+.primary-action,.panel3 button,.reader3 button{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;border-radius:.8rem;font-weight:700;padding:.65rem 1rem;min-height:44px;font-size:.88rem;transition:background .18s,transform .18s}
+.primary-action,.panel3 button{background:#155640;color:white;margin:.18rem}
+.primary-action:hover,.panel3 button:hover{background:#0a3c2e;transform:translateY(-1px)}
+.reader3 button{border:1px solid #9baea540}
+.reader3 button:hover{background:#9baea52a}
+button:disabled{opacity:.55;cursor:not-allowed}
+:focus-visible{outline:3px solid #cf9634;outline-offset:3px}
+.panel3,.admin-page>form{background:white;padding:clamp(1rem,3vw,2rem);border:1px solid #e0e9e2;border-radius:1.4rem;box-shadow:0 8px 24px #103a2510;margin-bottom:1.2rem}
+.panel3 h2,.admin-page h1{font-weight:800;color:#174534;letter-spacing:-.025em}
+.panel3 h2{font-size:1.2rem;margin-block:.7rem}
+.panel3 p,.record3 p{font-size:.88rem;line-height:1.65;color:#51655e}
+.panel3 input,.panel3 select{display:block;border:1px solid #cdded5;border-radius:.8rem;padding:.8rem;max-width:100%;background:white}
+.record3{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem;border-top:1px solid #dde8e1;padding-block:1rem;overflow-wrap:anywhere}
+.record3>div{flex:1;min-width:170px}
+.report3 table{width:100%;font-size:.89rem;text-align:left}
+.report3 th,.report3 td{padding:.65rem;border-bottom:1px solid #dae5df}
+.report3 th{background:#174534;color:white;text-transform:capitalize}
+.report3 tr:nth-child(even){background:#f3f8f4}
+.admin-page article{transition:box-shadow .2s}
+.admin-page article:hover{box-shadow:0 10px 30px #173e311a}
+.admin-page label{font-weight:600;font-size:.9rem;color:#244a3c}
+@media print{
+ body:has(.report3) aside,.no-print,.admin-page:has(.report3)>h1{display:none!important}
+ body:has(.report3) main,.report3,.report3 section,.report3 table{display:block!important;overflow:visible!important;padding:0!important;box-shadow:none!important;border:none!important}
+ .report3 tr,.report3 footer{break-inside:avoid}
+ .report3 th{color:black}
+ .report3 th,.report3 td{padding:3pt;font-size:10pt}
+ .report3 h2{break-after:avoid}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important;animation-duration:.01ms!important;scroll-behavior:auto!important}}

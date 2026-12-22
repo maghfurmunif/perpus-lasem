@@ -1,63 +1,25 @@
-/* Service Worker - Perpustakaan Lasem Sidayu (Phase 4: PWA Offline) */
-const CACHE_NAME = 'perpus-lasem-v1';
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest'];
-
-// Install: cache app shell
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting())
-  );
-});
-
-// Activate: bersihkan cache versi lama
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
-  );
-});
-
-// Fetch strategy:
-// - Supabase/Auth: selalu network, agar session dan data privat tidak masuk cache publik.
-// - Asset lain: cache-first, lalu network + simpan.
-self.addEventListener('fetch', (event) => {
-  const { request } = event;
-  if (request.method !== 'GET') return;
-
-  const url = new URL(request.url);
-
-  // Jangan cache response Supabase/Auth; response dapat berisi data privat atau session.
-  if (url.hostname.endsWith('supabase.co')) {
-    event.respondWith(fetch(request));
-    return;
+// Production build injects the immutable asset list and build ID.
+const version='__LASEM_BUILD__'
+const cacheName='perpus-lasem-shell-'+version
+const assets=['/','/index.html','/manifest.webmanifest','/logo-terang-literasi-transparent.png',/* LASEM_ASSETS */]
+self.addEventListener('install',event=>{
+  event.waitUntil(caches.open(cacheName).then(c=>c.addAll(assets)))
+})
+self.addEventListener('message',event=>{
+  if(event.data==='activate')self.skipWaiting()
+})
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  for(const name of await caches.keys()){
+    if((name.startsWith('perpus-lasem-shell-')||name==='perpus-lasem-v1')&&name!==cacheName)await caches.delete(name)
   }
-
-  // Navigasi halaman: network-first, fallback ke shell offline
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          return res;
-        })
-        .catch(() => caches.match('/index.html').then((r) => r || caches.match('/')))
-    );
-    return;
-  }
-
-  // Asset (JS, CSS, gambar, font): cache-first
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request).then((res) => {
-        if (res.ok && (url.origin === location.origin || url.hostname.includes('googleapis') || url.hostname.includes('gstatic') || url.hostname.includes('unsplash') || url.hostname.includes('cloudinary'))) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-        }
-        return res;
-      });
-    })
-  );
-});
+  await self.clients.claim()
+})()))
+self.addEventListener('fetch',event=>{
+ const r=event.request, url=new URL(r.url)
+ if(r.method!=='GET'||url.origin!==location.origin)return
+ if(r.mode==='navigate'){
+   event.respondWith(fetch(r).catch(()=>caches.open(cacheName).then(c=>c.match('/index.html'))))
+ }else if(assets.includes(url.pathname)){
+   event.respondWith(caches.open(cacheName).then(async c=>await c.match(url.pathname)||fetch(r)))
+ }
+})

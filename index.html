@@ -28,9 +28,21 @@
     <script type="module" src="/src/main.tsx"></script>
     <script>
       // Registrasi Service Worker (PWA offline)
-      if ('serviceWorker' in navigator) {
+      if ('serviceWorker' in navigator && !['localhost','127.0.0.1'].includes(location.hostname)) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js').catch((err) => {
+          navigator.serviceWorker.register('/sw.js').then(reg=>{
+            function offer(worker){
+              if(!worker||!navigator.serviceWorker.controller||document.querySelector('#new-release'))return;
+              const btn=document.createElement('button');
+              btn.id='new-release';
+              btn.textContent='Versi baru tersedia. Simpan pekerjaan, lalu klik untuk memperbarui.';
+              btn.style.cssText='position:fixed;top:8px;left:8px;max-width:90%;padding:12px;border-radius:10px;background:#174534;color:white;z-index:120';
+              btn.onclick=()=>{navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});worker.postMessage('activate')};
+              document.body.append(btn)
+            }
+            offer(reg.waiting);
+            reg.onupdatefound=()=>{const w=reg.installing;if(w)w.onstatechange=()=>{if(w.state==='installed')offer(w)}}
+          }).catch((err) => {
             console.warn('SW registration gagal:', err);
           });
         });
