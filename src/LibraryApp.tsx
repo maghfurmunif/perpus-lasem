@@ -1,7 +1,9 @@
+import { recordClick } from './lib/catalogActivity';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { Book, BookCategory, BorrowRecord, DownloadItem, Announcement, BookReview, BookRequestItem } from './types';
 import { driveLinks } from './lib/driveLinks';
+import { previewLinks } from './lib/previewLinks';
 
 
 import { BottomNav } from './components/BottomNav';
@@ -129,7 +131,7 @@ export default function LibraryApp() {
     }
     const recs = await db.fetchBorrowings(profile.id);
     setBorrowRecords(recs);
-  }, [user, profile, books]);
+  }, [user?.id, profile?.id]);
 
   useEffect(() => {
     loadBorrowings();
@@ -154,10 +156,12 @@ export default function LibraryApp() {
   const canOpen = (book: Book) => book.accessType !== 'Lisensi Terbatas' || borrowedBookIds.includes(book.id);
   const openReader = (book: Book) => {
     if (!canOpen(book)) return showToast('Pinjam buku terlebih dahulu.');
+    recordClick(book.id, 'read');
     setSelectedBookForReader(book);
   };
   const handleDownloadBook = async (book: Book) => {
     if (!canOpen(book)) return showToast('Pinjam buku terlebih dahulu.');
+    recordClick(book.id, 'download');
     const links = driveLinks(book.fileUrl);
     if (links) {
       if (!navigator.onLine) return showToast('Hubungkan internet untuk mengunduh dari Google Drive.');
@@ -168,7 +172,15 @@ export default function LibraryApp() {
       if (!book.fileUrl && !book.sampleChapters.length) throw new Error('Konten digital belum tersedia.');
       let file: Blob | undefined;
       if (book.fileUrl) {
-        const response = await fetch(book.fileUrl);
+        const response = await fetch(book.fileUrl).catch(() => null);
+        if (!response) {
+          const external = previewLinks(book);
+          if (external && navigator.onLine && book.accessType === 'Akses Terbuka') {
+            setSelectedBookForReader(book);
+            return;
+          }
+          throw new Error('File tidak dapat disimpan di perangkat.');
+        }
         if (!response.ok) throw new Error('File gagal diunduh.');
         file = await response.blob();
       }
@@ -299,7 +311,8 @@ export default function LibraryApp() {
 
   // ----------------------------------------------------------
   const handleCreateBookRequest = async (req: {
-    title: string;
+    bookId: string
+  title: string;
     author: string;
     category: BookCategory;
     reason: string;
@@ -458,7 +471,7 @@ export default function LibraryApp() {
 
       {/* Modals */}
       <BookDetailModal
-        book={selectedBookForDetail}
+        book={selectedBookForReader ? null : selectedBookForDetail}
         onClose={() => navigate(`/app/${username}/koleksi`)}
         onRead={openReader}
         onDownload={handleDownloadBook}

@@ -166,7 +166,6 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
             ><Bookmark className="inline w-4 h-4 mr-1"/>{isFollowed ? 'Berhenti Mengikuti' : 'Ikuti Buku'}</button>
             <button
               onClick={() => {
-                onClose();
                 onRead(book);
               }}
               className="py-3 px-4 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-sm transition flex items-center justify-center gap-2 active:scale-95 shadow-md"

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
+import { type ReactNode, createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
 import type { Profile, UserRole } from "../../types";
 import { supabase } from "../../lib/supabase";
 import type { User } from "@supabase/supabase-js";
@@ -26,33 +26,45 @@ export interface RegisterData {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const profileRequest = useRef(0);
 
-  const loadProfile = useCallback(async (id: string) => {
+  const loadProfile = useCallback(async (id: string, background = false) => {
     const request = ++profileRequest.current;
-    setLoading(true); setProfile(null);
     try {
       const { data, error } = await supabase.from('profiles').select('*').eq('id', id).single();
-      if (request === profileRequest.current) setProfile(error ? null : data as Profile);
+      if (request !== profileRequest.current) return;
+      if (error && background && !['42501','PGRST116'].includes(error.code)) return;
+      setProfile(previous => error ? null : JSON.stringify(previous) === JSON.stringify(data) ? previous : data as Profile);
     } finally { if (request === profileRequest.current) setLoading(false); }
   }, []);
 
   useEffect(() => {
     let disposed = false;
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    let activeId: string | undefined;
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (disposed) return;
       const current = session?.user ?? null;
+      if (current && current.id === activeId) {
+        if (event === 'USER_UPDATED') setUser(current);
+        if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+          queueMicrotask(() => { if (!disposed && activeId === current.id) void loadProfile(current.id, true); });
+        }
+        return;
+      }
+      activeId = current?.id;
+      profileRequest.current++;
+      setProfile(null);
       setUser(current);
       if (current) {
         setLoading(true);
         // Avoid awaiting a Supabase query while the auth callback holds its lock.
-        queueMicrotask(() => { if (!disposed) void loadProfile(current.id); });
+        queueMicrotask(() => { if (!disposed && activeId === current.id) void loadProfile(current.id); });
       } else {
-        profileRequest.current++; setProfile(null); setLoading(false);
+        setLoading(false);
       }
     });
     return () => { disposed = true; profileRequest.current++; listener.subscription.unsubscribe(); };

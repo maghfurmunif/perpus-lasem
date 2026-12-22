@@ -1,14 +1,16 @@
+import { recordClick } from '../lib/catalogActivity';
 import { useEffect, useRef } from 'react'
 import { ArrowLeft, Download, ExternalLink } from 'lucide-react'
-import type { driveLinks } from '../lib/driveLinks'
+import type { previewLinks } from '../lib/previewLinks'
 
 type Props = {
+  bookId: string
   title: string
-  links: NonNullable<ReturnType<typeof driveLinks>>
+  links: NonNullable<ReturnType<typeof previewLinks>>
   onClose: () => void
 }
 
-export function DrivePreview({ title, links, onClose }: Props) {
+export function DrivePreview({ bookId, title, links, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const element = dialog.current!
@@ -23,14 +25,15 @@ export function DrivePreview({ title, links, onClose }: Props) {
           <ArrowLeft size={18}/> Kembali
         </button>
         <strong className="order-last w-full truncate pb-1 sm:order-none sm:w-auto sm:flex-1">{title}</strong>
-        <a href={links.download} target="_blank" rel="noopener noreferrer"
+        <a onClick={()=>recordClick(bookId,'download')} href={links.download} download target="_blank" rel="noopener noreferrer"
           className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 font-semibold text-emerald-900">
           <Download size={17}/> Unduh
         </a>
       </header>
-      <iframe title={'Pratinjau ' + title} src={links.preview} allowFullScreen className="min-h-0 w-full flex-1 border-0" />
+      <iframe title={'Pratinjau ' + title} src={links.preview} referrerPolicy="no-referrer" allowFullScreen className="min-h-0 w-full flex-1 border-0" />
+      {links.viewer !== 'drive' && <p className="px-3 pt-2 text-center text-xs text-slate-300">Jika PDF terbuka di tab baru, pilih ikon unduh di tab tersebut.</p>}
       <a className="flex min-h-11 items-center justify-center gap-2 p-2 text-sm" href={links.view}
-        target="_blank" rel="noopener noreferrer">Pratinjau bermasalah? Buka di Google Drive <ExternalLink size={15}/></a>
+        target="_blank" rel="noopener noreferrer">Pratinjau bermasalah? Buka di {links.source} <ExternalLink size={15}/></a>
     </div>
   </dialog>
 }
