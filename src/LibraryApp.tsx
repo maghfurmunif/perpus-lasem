@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { Book, BookCategory, BorrowRecord, DownloadItem, Announcement, BookReview, BookRequestItem } from './types';
+import { driveLinks } from './lib/driveLinks';
 
 
 import { BottomNav } from './components/BottomNav';
@@ -157,6 +158,12 @@ export default function LibraryApp() {
   };
   const handleDownloadBook = async (book: Book) => {
     if (!canOpen(book)) return showToast('Pinjam buku terlebih dahulu.');
+    const links = driveLinks(book.fileUrl);
+    if (links) {
+      if (!navigator.onLine) return showToast('Hubungkan internet untuk mengunduh dari Google Drive.');
+      window.open(links.download, '_blank', 'noopener,noreferrer');
+      return;
+    }
     try {
       if (!book.fileUrl && !book.sampleChapters.length) throw new Error('Konten digital belum tersedia.');
       let file: Blob | undefined;

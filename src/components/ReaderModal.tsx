@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { Book } from '../types';
 import { getCachedBookFile, useOnlineStatus } from '../lib/offline';
+import { driveLinks } from '../lib/driveLinks';
+import { DrivePreview } from './DrivePreview';
 
 interface ReaderModalProps {
   owner: string;
@@ -59,6 +61,8 @@ export const ReaderModal: React.FC<ReaderModalProps> = ({
   if (!book) return null;
 
   if (book.fileUrl) {
+    const links = driveLinks(book.fileUrl);
+    if (links && isOnline) return <DrivePreview links={links} title={book.title} onClose={onClose} />;
     const readerUrl = cachedFileUrl ?? (isOnline ? book.fileUrl : null);
     return <div className="fixed inset-0 z-50 bg-white flex flex-col"><div className="p-4 flex gap-4"><button className="min-h-11 px-3" onClick={onClose}>Kembali</button><strong className="truncate">{book.title}</strong>{readerUrl && <a className="min-h-11 px-3" href={readerUrl} target="_blank" rel="noreferrer">Buka file</a>}</div>{readerUrl && book.format === 'PDF' ? <iframe title={book.title} src={readerUrl} className="flex-1 w-full" /> : <p className="p-6">{isOnline ? 'Buka file EPUB menggunakan aplikasi pembaca di perangkat Anda.' : 'File ini belum tersimpan untuk dibaca offline.'}</p>}</div>;
   }
