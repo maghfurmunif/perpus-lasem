@@ -9,7 +9,7 @@ interface BookRequestModalProps {
   villageName: string;
   userName?: string;
   userPhone?: string;
-  onSubmitRequest?: (req: { title: string; author: string; category: BookCategory; reason: string; requesterName: string; requesterPhone?: string }) => void;
+  onSubmitRequest?: (req: { title: string; author: string; category: BookCategory; reason: string; requesterName: string; requesterPhone?: string }) => Promise<boolean>;
 }
 
 export const BookRequestModal: React.FC<BookRequestModalProps> = ({
@@ -27,17 +27,21 @@ export const BookRequestModal: React.FC<BookRequestModalProps> = ({
   const [reason, setReason] = useState('');
   const [requesterName, setRequesterName] = useState(userName);
   const [requesterPhone, setRequesterPhone] = useState(userPhone);
+  const [busy,setBusy]=useState(false);
+  const [issue,setIssue]=useState('');
   const [isSuccess, setIsSuccess] = useState(false);
 
   // Early return SETELAH semua hooks (aturan React Hooks)
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
 
-    if (onSubmitRequest) {
-      onSubmitRequest({
+    if (!onSubmitRequest || busy) return;
+    setBusy(true);setIssue('');
+    try {
+      const ok=await onSubmitRequest({
         title: title.trim(),
         author: author.trim() || 'Tidak disebutkan',
         category,
@@ -45,8 +49,9 @@ export const BookRequestModal: React.FC<BookRequestModalProps> = ({
         requesterName: requesterName.trim() || userName || 'Warga Lasem',
         requesterPhone: requesterPhone.trim() || userPhone,
       });
-    }
-
+      if(!ok)throw new Error();
+    }catch{setIssue('Usulan gagal disimpan. Periksa koneksi dan coba lagi.');return}
+    finally {setBusy(false)}
     setIsSuccess(true);
     setTimeout(() => {
       setIsSuccess(false);
@@ -97,7 +102,7 @@ export const BookRequestModal: React.FC<BookRequestModalProps> = ({
             </p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-3.5 text-xs">
+          <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-3.5 text-xs">{issue && <p role="alert">{issue}</p>}
             
             <div className="space-y-1">
               <label className="font-bold text-stone-700">Judul Buku yang Diusulkan *</label>
@@ -166,7 +171,7 @@ export const BookRequestModal: React.FC<BookRequestModalProps> = ({
                 Batal
               </button>
               <button
-                type="submit"
+                type="submit" disabled={busy}
                 className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-bold flex items-center gap-1.5 transition active:scale-95 shadow-xs"
               >
                 <Send className="w-3.5 h-3.5" />

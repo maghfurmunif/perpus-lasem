@@ -34,10 +34,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loadProfile = useCallback(async (id: string, background = false) => {
     const request = ++profileRequest.current;
+    const cacheKey='lasem-session:'+id
     try {
+      if(!navigator.onLine){
+        const cached=sessionStorage.getItem(cacheKey)
+        if(cached && request===profileRequest.current) setProfile({...JSON.parse(cached),role:'anggota'})
+        return
+      }
       const { data, error } = await supabase.from('profiles').select('*').eq('id', id).single();
       if (request !== profileRequest.current) return;
       if (error && background && !['42501','PGRST116'].includes(error.code)) return;
+      try {
+        if(data?.aktif)sessionStorage.setItem(cacheKey,JSON.stringify({id,aktif:true,nama_lengkap:data.nama_lengkap}))
+        else sessionStorage.removeItem(cacheKey)
+      }catch{}
       setProfile(previous => error ? null : JSON.stringify(previous) === JSON.stringify(data) ? previous : data as Profile);
     } finally { if (request === profileRequest.current) setLoading(false); }
   }, []);
@@ -55,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         return;
       }
+      if(activeId && activeId!==current?.id)try{sessionStorage.removeItem('lasem-session:'+activeId)}catch{}
       activeId = current?.id;
       profileRequest.current++;
       setProfile(null);

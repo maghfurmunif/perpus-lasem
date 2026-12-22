@@ -26,6 +26,7 @@ type BookRow = {
   author: string
   category: string
   cover_image: string | null
+  medium?: Book['medium']
   file_url?: string | null
   format: string
   access_type: string
@@ -79,6 +80,7 @@ function rowToBook(row: BookRow): Book {
 
 function bookToRow(book: Partial<Book> & { title: string; author: string }): Partial<BookRow> {
   return {
+    medium:book.medium,
     title: book.title,
     author: book.author,
     category: book.category,
@@ -99,7 +101,7 @@ function bookToRow(book: Partial<Book> & { title: string; author: string }): Par
     is_new: book.isNew,
     is_published: book.isPublished,
     total_copies: book.totalCopies,
-    available_copies: book.availableCopies,
+
   }
 }
 
@@ -114,8 +116,8 @@ export async function fetchPublishedBooks(): Promise<{ data: Book[]; live: boole
   return fetchPublishedBooksRepository()
 }
 
-export async function fetchBooksPaginated(page = 0, pageSize = 24, publishedOnly = false, category?: string) {
-  return fetchBooksPage(page, pageSize, publishedOnly, category)
+export async function fetchBooksPaginated(page = 0, pageSize = 24, publishedOnly = false, category?: string, term = '', id?:string) {
+  return fetchBooksPage(page, pageSize, publishedOnly, category, term, id)
 }
 
 export async function getReadingProgress(userId: string, bookId: string) {
@@ -144,7 +146,7 @@ export async function setBookPublished(bookId: string, published: boolean, userI
 }
 
 export async function insertBook(book: Book): Promise<Book> {
-  const row = bookToRow(book)
+  const row = {...bookToRow(book),available_copies:book.medium==='digital'?0:book.totalCopies,is_published:true}
   const { data, error } = await supabase.from('books').insert(row).select('*').single()
   if (error) throw bookSaveError(error)
   return rowToBook(data as BookRow)
@@ -153,7 +155,7 @@ export async function insertBook(book: Book): Promise<Book> {
 export async function bulkUpsertBooks(rows: Record<string, unknown>[]): Promise<{ ok: boolean; count: number; error?: string }> {
   if (!hasSupabase) return { ok: false, count: 0, error: 'Koneksi Supabase belum aktif.' }
   const payload = rows.map((r) => ({
-    id: r.id || null, title: String(r.title ?? '').trim(), author: String(r.author ?? 'Anonim').trim(),
+    id: r.id || null, medium:r.medium||null, title: String(r.title ?? '').trim(), author: String(r.author ?? 'Anonim').trim(),
     category: String(r.category || 'Edukasi'), format: String(r.format || 'PDF'),
     access_type: String(r.access_type || r.accessType || 'Akses Terbuka'),
     pages: Number(r.pages ?? 0), file_size: String(r.file_size ?? r.fileSize ?? '-'),
@@ -172,18 +174,16 @@ export async function bulkUpsertBooks(rows: Record<string, unknown>[]): Promise<
 }
 
 export function booksToCsv(books: Book[]): string {
-  const headers = ['id','title','author','category','format','access_type','pages','file_size','description','isbn','year','publisher','cover_image','file_url','tags','total_copies','available_copies','is_featured','is_popular','is_new']
+  const headers = ['id','medium','title','author','category','format','access_type','pages','file_size','description','isbn','year','publisher','cover_image','file_url','tags','total_copies','available_copies','is_featured','is_popular','is_new']
   const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
-  return [headers.join(','), ...books.map((b) => [b.id,b.title,b.author,b.category,b.format,b.accessType,b.pages,b.fileSize,b.description,b.isbn ?? '',b.year,b.publisher,b.coverImage,b.fileUrl ?? '',b.tags.join('|'),b.totalCopies,b.availableCopies,b.isFeatured ?? false,b.isPopular ?? false,b.isNew ?? true].map(esc).join(','))].join('\n')
+  return [headers.join(','), ...books.map((b) => [b.id,b.medium,b.title,b.author,b.category,b.format,b.accessType,b.pages,b.fileSize,b.description,b.isbn ?? '',b.year,b.publisher,b.coverImage,b.fileUrl ?? '',b.tags.join('|'),b.totalCopies,b.availableCopies,b.isFeatured ?? false,b.isPopular ?? false,b.isNew ?? true].map(esc).join(','))].join('\n')
 }
 
 export async function updateBook(book: Book): Promise<Book> {
-  const { data, error } = await supabase
-    .from('books')
-    .update(bookToRow(book))
-    .eq('id', book.id)
-    .select('*')
-    .single()
+  let query = supabase.from('books').update(bookToRow(book)).eq('id',book.id)
+  if (book.updatedAt) query=query.eq('updated_at',book.updatedAt)
+  const {data,error}=await query.select('*').single()
+  if(error?.code==='PGRST116') throw new Error('Buku telah berubah. Salin perubahan Anda lalu muat ulang sebelum menyimpan.')
   if (error) throw bookSaveError(error)
   return rowToBook(data as BookRow)
 }
@@ -269,7 +269,7 @@ export async function fetchBorrowings(profileId: string): Promise<BorrowRecord[]
   const { data, error } = await supabase
     .from('borrowings')
     .select(
-      `id, book_id, borrow_date, due_date, returned_at, status, extended,
+      `id, book_id, borrow_date, due_date, returned_at, return_requested_at, status, extended,
        books (title, author, cover_image, format),
        profiles (nama_lengkap)`
     )
@@ -283,12 +283,12 @@ export async function fetchBorrowings(profileId: string): Promise<BorrowRecord[]
 
   return (data as any[]).map((r) => ({
     id: r.id,
-    bookId: r.book_id,
+    bookId: r.book_id, returnRequested: !!r.return_requested_at,
     bookTitle: r.books?.title ?? '-',
     bookAuthor: r.books?.author ?? '-',
     bookCover: r.books?.cover_image ?? '',
     borrowDate: fmtDate(r.borrow_date),
-    dueDate: fmtDate(r.due_date),
+    dueDate: fmtDate(r.due_date), dueISO:r.due_date,
     format: r.books?.format ?? 'Buku Fisik',
     status: mapStatus(r.status, r.due_date, r.returned_at),
     canExtend: !r.extended && mapStatus(r.status,r.due_date,r.returned_at) === 'active',
@@ -304,25 +304,24 @@ export async function fetchAllBorrowings(): Promise<
   const { data, error } = await supabase
     .from('borrowings')
     .select(
-      `id, book_id, borrow_date, due_date, returned_at, status, extended,
+      `id, book_id, borrow_date, due_date, returned_at, return_requested_at, status, extended,
        books (title, author, cover_image, format),
        profiles (nama_lengkap)`
     )
     .order('borrow_date', { ascending: false })
 
   if (error || !data) {
-    console.warn('fetchAllBorrowings:', error?.message)
-    return []
+    throw new Error('Riwayat sirkulasi belum dapat dimuat.')
   }
 
   return (data as any[]).map((r) => ({
     id: r.id,
-    bookId: r.book_id,
+    bookId: r.book_id, returnRequested: !!r.return_requested_at,
     bookTitle: r.books?.title ?? '-',
     bookAuthor: r.books?.author ?? '-',
     bookCover: r.books?.cover_image ?? '',
     borrowDate: fmtDate(r.borrow_date),
-    dueDate: fmtDate(r.due_date),
+    dueDate: fmtDate(r.due_date), dueISO:r.due_date,
     format: r.books?.format ?? 'Buku Fisik',
     status: mapStatus(r.status, r.due_date, r.returned_at),
     canExtend: !r.extended && !r.returned_at,
@@ -364,7 +363,7 @@ export async function createBorrowing(
   if (error) {
     // Paling sering: stok habis dicek RLS/trigger, atau buku fisik tidak tersedia
     console.error('createBorrowing:', error.message)
-    return { ok: false, error: translateDbError(error.message) }
+    return { ok: false, error: error.code==='23505'?'Reservasi sudah masuk antrean.':translateDbError(error.message) }
   }
   return { ok: true }
 }

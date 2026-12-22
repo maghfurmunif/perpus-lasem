@@ -18,6 +18,7 @@ export function bookDetails(category: BookCategory, labels: string, options: rea
 }
 
 export function bookSaveError({code, message}: {code: string; message: string}) {
+  if (code === 'P0001' && message.includes('pinjaman aktif')) return new Error(message)
   if (code === '23505' && /isbn/i.test(message))
     return new Error('ISBN sudah digunakan. Cari buku di katalog lalu edit data yang ada.')
   if (code === '23505') return new Error('Data buku sudah terdaftar. Periksa katalog.')

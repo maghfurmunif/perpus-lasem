@@ -16,6 +16,8 @@ export function AccountBoundary() {
 export function AdminGuard({ superOnly = false }: { superOnly?: boolean }) {
   const { isAdmin, role } = useAuth();
   const { username } = useParams();
+  const location=useLocation();
+  if(role==='kepala_desa' && !location.pathname.endsWith('/laporan')) return <Navigate replace to={'/app/'+username+'/laporan'} />;
   return isAdmin && (!superOnly || role === 'superadmin') ? <Outlet /> :
     <div className="p-8"><h1>Akses ditolak</h1><Link to={`/app/${username}`}>Kembali ke Beranda</Link></div>;
 }

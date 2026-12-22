@@ -113,7 +113,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md text-white shadow-xs ${
                   book.accessType === 'Akses Terbuka' ? 'bg-emerald-600' : 'bg-amber-600'
                 }`}>
-                  {book.accessType}
+                  {book.medium==='both'?'Fisik dan digital':book.medium==='physical'?'Fisik':'Digital'}
                 </span>
               </div>
             </div>
@@ -148,7 +148,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
               <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-200/80 text-xs text-emerald-900 mt-2 flex items-center justify-between">
                 <div>
                   <span className="text-stone-500 block text-[11px]">Ketersediaan Buku</span>
-                  <strong>{book.availableCopies} dari {book.totalCopies} eksemplar tersedia</strong>
+                  {book.medium!=='digital'?<strong>{book.availableCopies} dari {book.totalCopies} eksemplar tersedia</strong>:<strong>Bebas baca untuk anggota</strong>}
                 </div>
                 <span className="px-2 py-0.5 bg-emerald-200 text-emerald-900 font-bold rounded-md text-[10px]">
                   Bisa Dipinjam
@@ -164,7 +164,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
               onClick={onToggleFollow}
               className="flex-1 px-4 py-3 border rounded-xl font-bold"
             ><Bookmark className="inline w-4 h-4 mr-1"/>{isFollowed ? 'Berhenti Mengikuti' : 'Ikuti Buku'}</button>
-            <button
+            {book.medium!=='physical' && <><button
               onClick={() => {
                 onRead(book);
               }}
@@ -186,7 +186,8 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
               <span>{isDownloaded ? 'Tersimpan Offline' : 'Unduh Gratis'}</span>
             </button>
 
-            <button
+            </>}
+            {book.medium!=='digital' && <button
               onClick={() => onBorrow(book)}
               className={`py-3 px-4 rounded-xl text-sm font-semibold border transition flex items-center justify-center gap-2 active:scale-95 ${
                 isBorrowed
@@ -195,8 +196,8 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
               }`}
             >
               <Bookmark className="w-4 h-4 text-amber-600" />
-              <span>{isBorrowed ? 'Sudah Dipinjam' : 'Ajukan Pinjaman'}</span>
-            </button>
+              <span>{isBorrowed ? 'Sudah Dipinjam' : 'Reservasi fisik'}</span>
+            </button>}
           </div>
 
           {/* Tab Switcher: Sinopsis vs Ulasan Warga */}

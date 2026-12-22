@@ -2,6 +2,7 @@
 export type SampleChapter = { title: string; content: string }
 
 export interface BookRow {
+  medium?: 'digital'|'physical'|'both'; deleted_at?: string;
   id: string
   title: string
   author: string

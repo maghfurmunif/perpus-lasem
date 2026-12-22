@@ -1,0 +1,34 @@
+name: Uji migrasi dan pemulihan
+on:
+  push:
+    branches: [development, main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: temporary-ci
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Instalasi kosong, transaksi, dan pemulihan terisolasi
+        run: |
+          set -euo pipefail
+          container=${{ job.services.postgres.id }}
+          sql(){ docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d "$1"; }
+          echo 'create role anon;create role authenticated;create role service_role;create database restored;' | sql postgres
+          for f in tests/sql/bootstrap.sql supabase/schema.sql supabase/migration_superadmin_bulk.sql supabase/migration_production_hardening.sql supabase/migrations/*.sql tests/sql/operations.sql tests/sql/rls.sql; do
+            sql postgres < "$f"
+          done
+          docker exec "$container" pg_dump -U postgres -Fc postgres | docker exec -i "$container" pg_restore -U postgres --exit-on-error -d restored
+          sql restored < tests/sql/operations.sql
+          bash -n scripts/backup-drive.sh

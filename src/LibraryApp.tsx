@@ -1,3 +1,4 @@
+import { Operations } from './components/Operations';
 import { recordClick } from './lib/catalogActivity';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
@@ -22,7 +23,7 @@ import { CommunityTab } from './components/CommunityTab';
 import { AppSidebar } from './components/AppSidebar';
 import { useAuth } from './features/auth/AuthContext';
 import * as db from './lib/db';
-import { hasSupabase } from './lib/supabase';
+import { hasSupabase, supabase } from './lib/supabase';
 import {
   listDownloads,
   saveDownloadedBook,
@@ -61,12 +62,17 @@ export default function LibraryApp() {
   // Borrow & download records
   const [borrowRecords, setBorrowRecords] = useState<BorrowRecord[]>([]);
   const [downloadItems, setDownloadItems] = useState<DownloadItem[]>([]);
+  const [selectedBookForReader, setSelectedBookForReader] = useState<Book | null>(null);
+  const [recent,setRecent]=useState<string[]>([]);
+  useEffect(()=>{
+    if(user&&!selectedBookForReader)void supabase.from('reading_progress').select('book_id').eq('user_id',user.id).order('updated_at',{ascending:false}).limit(10).then(({data})=>setRecent(data?.map(r=>r.book_id)??[]))
+  },[user?.id,selectedBookForReader])
   const [followedBookIds, setFollowedBookIds] = useState<string[]>([]);
 
   // Modal States
   const selectedBookForDetail = suffix[0] === 'koleksi' && suffix[1]
     ? books.find(b => bookSlug(b.title) === suffix[1] || b.id === suffix[1]) ?? null : null;
-  const [selectedBookForReader, setSelectedBookForReader] = useState<Book | null>(null);
+
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [isRequestBookModalOpen, setIsRequestBookModalOpen] = useState(false);
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
@@ -74,7 +80,7 @@ export default function LibraryApp() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (user && profile && (!profile.nama_lengkap || !profile.nomor_wa || !profile.alamat)) setIsLoginModalOpen(true);
+    if (navigator.onLine && user && profile && (!profile.nama_lengkap || !profile.nomor_wa || !profile.alamat)) setIsLoginModalOpen(true);
   }, [user, profile]);
   useEffect(() => { if (user) void db.getFollowedBookIds(user.id).then(setFollowedBookIds).catch(() => undefined); }, [user]);
   const toggleFollow = async (book: Book) => { if (!user) return; const follow = !followedBookIds.includes(book.id); try { await db.setBookFollow(user.id, book.id, follow); setFollowedBookIds((ids) => follow ? [...ids, book.id] : ids.filter((id) => id !== book.id)); } catch (e) { showToast(e instanceof Error ? e.message : 'Gagal mengubah mengikuti.'); } };
@@ -103,10 +109,11 @@ export default function LibraryApp() {
   // PHASE 2: Muat buku + warta + usulan dari database Supabase
   // ----------------------------------------------------------
   const loadAll = useCallback(async () => {
+    if(!navigator.onLine){setLoadingData(false);setDataError('Mode offline. Buka rak Unduhan.');return}
     setLoadingData(true); setDataError('');
     try {
     const results = await Promise.allSettled([
-      db.fetchBooks().then(r => setBooks(r.data)),
+      db.fetchBooks().then(r => setBooks(r.data.filter(book=>book.isPublished))),
       db.fetchAnnouncements(true).then(r => setAnnouncements(r.data)),
       db.fetchBookRequests().then(r => setBookRequests(r.data)),
     ]);
@@ -143,9 +150,9 @@ export default function LibraryApp() {
   const refreshShelf = useCallback(async () => {
     const entries = owner ? await listDownloads(owner) : [];
     setOfflineBooks(entries.map(item => item.book));
-    setDownloadItems(entries.map(({book,savedAt}) => ({
+    setDownloadItems(entries.map(({book,savedAt,file}) => ({
       bookId: book.id, title: book.title, author: book.author, coverImage: book.coverImage,
-      format: book.format, fileSize: book.fileSize, progress: 100, isCompleted: true,
+      format: book.format, fileSize: file?(file.size/1048576).toFixed(2)+" MB":"0 MB", progress: 100, isCompleted: true,
       downloadDate: new Date(savedAt).toLocaleDateString('id-ID')
     })));
   }, [owner]);
@@ -153,14 +160,14 @@ export default function LibraryApp() {
     void refreshShelf().catch(() => setDataError('Rak perangkat tidak dapat dibuka.'));
   }, [refreshShelf]);
 
-  const canOpen = (book: Book) => book.accessType !== 'Lisensi Terbatas' || borrowedBookIds.includes(book.id);
+  const canOpen = (book: Book) => !!user && !!profile?.aktif && book.medium !== 'physical';
   const openReader = (book: Book) => {
-    if (!canOpen(book)) return showToast('Pinjam buku terlebih dahulu.');
+    if (!canOpen(book)) return openBookDetail(book);
     recordClick(book.id, 'read');
     setSelectedBookForReader(book);
   };
   const handleDownloadBook = async (book: Book) => {
-    if (!canOpen(book)) return showToast('Pinjam buku terlebih dahulu.');
+    if (!canOpen(book)) return showToast('Buku fisik tersedia melalui reservasi.');
     recordClick(book.id, 'download');
     const links = driveLinks(book.fileUrl);
     if (links) {
@@ -175,7 +182,7 @@ export default function LibraryApp() {
         const response = await fetch(book.fileUrl).catch(() => null);
         if (!response) {
           const external = previewLinks(book);
-          if (external && navigator.onLine && book.accessType === 'Akses Terbuka') {
+          if (external && navigator.onLine) {
             setSelectedBookForReader(book);
             return;
           }
@@ -183,9 +190,10 @@ export default function LibraryApp() {
         }
         if (!response.ok) throw new Error('File gagal diunduh.');
         file = await response.blob();
+        if(file.type.includes('text/html'))throw new Error('Tautan mengarah ke halaman web, bukan file buku.');
       }
       await saveDownloadedBook(owner, book, file);
-      if (file && book.accessType === 'Akses Terbuka') {
+      if (file) {
         const href = URL.createObjectURL(file);
         const link = document.createElement('a');
         link.href = href;
@@ -216,18 +224,14 @@ export default function LibraryApp() {
       return;
     }
 
-    if (book.availableCopies <= 0) {
-      showToast('Maaf, stok buku ini sedang habis dipinjam. Coba lagi nanti.');
-      return;
-    }
-
+    if(book.medium==='digital')return openReader(book);
     const res = await db.createBorrowing(book.id, profile.id);
     if (!res.ok) {
       showToast(res.error ?? 'Gagal mengajukan peminjaman.');
       return;
     }
 
-    showToast(`Peminjaman "${book.title}" berhasil diajukan! Jatuh tempo 14 hari.`);
+    showToast(`Peminjaman "${book.title}" masuk antrean. Masa pinjam dimulai setelah konfirmasi petugas.`);
     await loadBorrowings();
     await loadAll();
     handleTabChange('borrowing');
@@ -244,18 +248,9 @@ export default function LibraryApp() {
   };
 
   const handleReturnBorrow = async (recordId: string) => {
-    const ok = await db.returnBorrowing(recordId);
-    if (ok) {
-      const returned = borrowRecords.find(record => record.id === recordId);
-      if (returned && offlineBooks.some(book => book.id === returned.bookId && book.accessType === 'Lisensi Terbatas')) {
-        await handleDeleteDownload(returned.bookId);
-      }
-      showToast('Buku telah dikembalikan. Terima kasih!');
-      await loadBorrowings();
-      await loadAll();
-    } else {
-      showToast('Gagal memproses pengembalian.');
-    }
+    const {error}=await supabase.rpc('request_return',{p_id:recordId});
+    showToast(error?'Permintaan gagal. Coba lagi.':'Serahkan buku kepada petugas untuk konfirmasi.');
+    await loadBorrowings();
   };
 
   // ----------------------------------------------------------
@@ -311,8 +306,7 @@ export default function LibraryApp() {
 
   // ----------------------------------------------------------
   const handleCreateBookRequest = async (req: {
-    bookId: string
-  title: string;
+    title: string;
     author: string;
     category: BookCategory;
     reason: string;
@@ -327,13 +321,11 @@ export default function LibraryApp() {
       if (saved) {
         setBookRequests((prev) => [saved, ...prev]);
         showToast('Usulan buku terkirim ke pengurus desa.');
-        return;
+        return true;
       }
-      showToast('Gagal mengirim usulan (cek koneksi).');
-      return;
+      return false;
     }
-    showToast('Koneksi server tidak tersedia.');
-
+    return false;
   };
 
   // Helper for font size class
@@ -403,7 +395,7 @@ export default function LibraryApp() {
         )}
 
         {currentTab === 'borrowing' && (
-          <BorrowingTab
+          <><Operations section="reservasi"/><BorrowingTab
             borrowRecords={borrowRecords}
             onExtendBorrow={handleExtendBorrow}
             onReturnBorrow={handleReturnBorrow}
@@ -413,11 +405,12 @@ export default function LibraryApp() {
             }}
             onBrowseCollection={() => handleTabChange('collection')}
             onWhatsAppReminder={handleWhatsAppReminder}
-          />
+          /></>
         )}
 
         {currentTab === 'downloads' && (
-          <DownloadsTab
+          <><section className="panel3"><h2>Lanjutkan membaca</h2>{recent.map(id=>books.find(b=>b.id===id)).map(b=>b&&<button key={b.id} onClick={()=>openReader(b)}>{b.title}</button>)}
+          <h2>Buku yang diikuti</h2>{books.filter(b=>followedBookIds.includes(b.id)).map(b=><button key={b.id} onClick={()=>openBookDetail(b)}>{b.title}</button>)}</section><DownloadsTab
             downloads={downloadItems}
             onReadBook={(bookId) => {
               const found = books.find((b) => b.id === bookId) ?? offlineBooks.find(b => b.id === bookId);
@@ -425,7 +418,7 @@ export default function LibraryApp() {
             }}
             onDeleteDownload={handleDeleteDownload}
             onBrowseBooks={() => handleTabChange('collection')}
-          />
+          /></>
         )}
 
         {currentTab === 'community' && (

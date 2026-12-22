@@ -1,4 +1,5 @@
 begin;
+alter table public.books add column if not exists published_at timestamptz;
 
 create index if not exists borrowings_borrower_status_idx
   on public.borrowings (borrower_id, status);

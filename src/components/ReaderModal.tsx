@@ -15,8 +15,8 @@ import {
 } from 'lucide-react';
 import { Book } from '../types';
 import { getCachedBookFile, useOnlineStatus } from '../lib/offline';
-import { previewLinks } from '../lib/previewLinks';
-import { DrivePreview } from './DrivePreview';
+const DigitalReader=React.lazy(()=>import('./DigitalReader'));
+
 
 interface ReaderModalProps {
   owner: string;
@@ -35,6 +35,14 @@ export const ReaderModal: React.FC<ReaderModalProps> = ({
   onProgress,
 }) => {
   const [currentChapterIndex, setCurrentChapterIndex] = useState(0);
+  useEffect(()=>{
+    if(!book||book.fileUrl)return;
+    let live=true;
+    void import('../lib/db').then(db=>db.getReadingProgress(owner,book.id)).then(data=>{
+      if(live&&data)setCurrentChapterIndex(Math.max(0,Math.min(data.chapter,book.sampleChapters.length-1)));
+    }).catch(()=>{});
+    return ()=>{live=false}
+  },[book?.id,owner]);
   const [themeMode, setThemeMode] = useState<'light' | 'sepia' | 'dark'>('sepia');
   const [fontScale, setFontScale] = useState<number>(18); // px
   const [useSerif, setUseSerif] = useState(true);
@@ -61,10 +69,9 @@ export const ReaderModal: React.FC<ReaderModalProps> = ({
   if (!book) return null;
 
   if (book.fileUrl) {
-    const links = previewLinks(book);
-    if (links && isOnline && !cachedFileUrl) return <DrivePreview bookId={book.id} links={links} title={book.title} onClose={onClose} />;
-    const readerUrl = cachedFileUrl ?? (isOnline ? book.fileUrl : null);
-    return <div className="fixed inset-0 z-50 bg-white flex flex-col"><div className="p-4 flex gap-4"><button className="min-h-11 px-3" onClick={onClose}>Kembali</button><strong className="truncate">{book.title}</strong>{readerUrl && <a className="min-h-11 px-3" href={readerUrl} target="_blank" rel="noreferrer">Buka file</a>}</div>{readerUrl && book.format === 'PDF' ? <iframe title={book.title} src={readerUrl} className="flex-1 w-full" /> : <p className="p-6">{isOnline ? 'Buka file EPUB menggunakan aplikasi pembaca di perangkat Anda.' : 'File ini belum tersimpan untuk dibaca offline.'}</p>}</div>;
+    const url=cachedFileUrl??(isOnline?book.fileUrl:null);
+    if(!url)return <div className="fixed inset-0 z-50 bg-white p-8">Salinan offline belum tersedia. <button onClick={onClose}>Kembali</button></div>
+    return <React.Suspense fallback={<div className="fixed inset-0 bg-white z-50 p-8">Membuka pembaca...</div>}><DigitalReader key={url} owner={owner} book={book} url={url} onClose={onClose} onDownload={onDownload}/></React.Suspense>
   }
   if (!book.sampleChapters?.length) return <div className="fixed inset-0 z-50 bg-white p-8"><button onClick={onClose}>Kembali</button><p>Konten digital buku ini belum tersedia.</p></div>;
   const chapters = book.sampleChapters;

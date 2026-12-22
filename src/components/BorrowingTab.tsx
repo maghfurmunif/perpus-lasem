@@ -44,7 +44,7 @@ export const BorrowingTab: React.FC<BorrowingTabProps> = ({
             Peminjaman Buku Saya
           </h1>
           <p className="text-xs sm:text-sm text-stone-500 mt-1">
-            Pantau masa aktif peminjaman buku digital & fisik, perpanjang waktu, atau lapor pengembalian
+            Pantau tenggat buku fisik dan ajukan pengembalian.
           </p>
         </div>
 
@@ -61,14 +61,15 @@ export const BorrowingTab: React.FC<BorrowingTabProps> = ({
         <div className="space-y-1">
           <strong className="font-bold">Ketentuan Peminjaman Desa:</strong>
           <p className="text-emerald-800 leading-relaxed">
-            Setiap warga terdaftar dapat meminjam hingga <strong>3 judul buku</strong> sekaligus selama 14 hari. 
-            Perpanjangan dapat diajukan secara daring 1 kali selama tidak ada warga lain dalam daftar antrean. 
-            Pengingat batas waktu otomatis dikirimkan ke WhatsApp Anda.
+            Maksimal tiga buku termasuk reservasi. Masa pinjam 14 hari sejak penyerahan dan bisa diperpanjang sekali selama 7 hari. Tidak ada denda. Buku digital bebas dibaca setelah masuk.
           </p>
         </div>
       </div>
 
-      {/* 1. Active Loans Section */}
+      {activeLoans.map(loan=>{
+        const days=Math.round((Date.parse(loan.dueISO||'')-Date.parse(new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'})))/86400000);
+        return ([3,1,0].includes(days)||days<0)?<p className="rounded-xl bg-amber-50 p-4" key={loan.id}>{loan.bookTitle} - {days<0?'Terlambat '+(-days)+' hari':days===0?'Jatuh tempo hari ini':'Jatuh tempo dalam '+days+' hari'}</p>:null
+      })}
       <section className="space-y-4">
         <h2 className="text-lg font-bold text-stone-900 flex items-center gap-2">
           <BookMarked className="w-5 h-5 text-emerald-700" />
@@ -143,7 +144,7 @@ export const BorrowingTab: React.FC<BorrowingTabProps> = ({
                 <div className="pt-3 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => onReadBook(loan.bookId)}
+                      hidden={loan.format==="Buku Fisik"} onClick={() => onReadBook(loan.bookId)}
                       className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5 active:scale-95"
                     >
                       <BookOpen className="w-3.5 h-3.5" />
@@ -163,20 +164,13 @@ export const BorrowingTab: React.FC<BorrowingTabProps> = ({
                   </div>
 
                   <div className="flex items-center gap-2 ml-auto">
-                    <button
-                      onClick={() => onWhatsAppReminder(loan)}
-                      className="text-xs text-emerald-800 hover:underline flex items-center gap-1"
-                      title="Kirim pengingat WhatsApp ke HP saya"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5 text-emerald-600 fill-current" />
-                      <span>Kirim ke WA</span>
-                    </button>
+                    
 
                     <button
-                      onClick={() => onReturnBorrow(loan.id)}
+                      disabled={loan.returnRequested} onClick={() => onReturnBorrow(loan.id)}
                       className="text-xs text-stone-500 hover:text-stone-800 underline"
                     >
-                      Selesai Baca
+                      {loan.returnRequested?'Menunggu petugas':'Ajukan pengembalian'}
                     </button>
                   </div>
                 </div>
@@ -236,7 +230,7 @@ export const BorrowingTab: React.FC<BorrowingTabProps> = ({
                   </div>
                 </div>
                 <button
-                  onClick={() => onReadBook(loan.bookId)}
+                  hidden={loan.format==="Buku Fisik"} onClick={() => onReadBook(loan.bookId)}
                   className="text-emerald-700 hover:underline font-semibold"
                 >
                   Pinjam Lagi

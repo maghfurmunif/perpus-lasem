@@ -9,7 +9,13 @@ do $$ begin
  begin perform public.import_catalog('[{}]'::jsonb); raise exception 'FAIL member import'; exception when raise_exception then if sqlerrm='FAIL member import' then raise; end if; end;
  if (select count(*) from public.profiles)<>1 then raise exception 'FAIL profile privacy'; end if;
 end $$;
-select public.borrow_book((select id from public.books limit 1));
+reset role;
+insert into public.books(title,author,format) values('Tes fisik','Petugas','Buku Fisik');
+set local role authenticated;
+select public.borrow_book((select id from public.books where title='Tes fisik'));
+select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',true);
+select public.decide_reservation(id,'approved') from public.reservations;
+select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
 do $$ declare loan uuid; begin
  select id into loan from public.borrowings where borrower_id=auth.uid() limit 1;
  perform public.extend_loan(loan);

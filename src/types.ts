@@ -14,6 +14,9 @@ export interface BookReview {
 }
 
 export interface Book {
+  medium?: 'digital'|'physical'|'both';
+  updatedAt?: string;
+  deletedAt?: string;
   id: string;
   title: string;
   author: string;
@@ -53,8 +56,10 @@ export interface BorrowRecord {
   bookCover: string;
   borrowDate: string;
   dueDate: string;
+  dueISO?: string;
   format: BookFormat;
   status: 'active' | 'overdue' | 'returned' | 'extended';
+  returnRequested?: boolean;
   canExtend: boolean;
 }
 

@@ -27,7 +27,8 @@ export default function Login() {
 
     // Berhasil: arahkan sesuai role (profile di-load ulang oleh onAuthStateChange)
     const slug = (profile?.nama_lengkap || email.split('@')[0]).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-');
-    navigate("/app", { replace: true });
+    const id = new URLSearchParams(window.location.search).get('book');
+    navigate(id && /^[a-f0-9-]{36}$/i.test(id)?'/app/'+slug+'/koleksi/'+id:'/app', {replace:true});
   }
 
   return (
